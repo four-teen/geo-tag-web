@@ -6,8 +6,9 @@ import Cookies from "js-cookie";
 import { toast } from "react-toastify";
 import { Auth } from "../api/auth";
 import { changePassword } from "../api/login";
-import { clearSessionCookies, getDefaultLandingPath } from "../../utils/access";
+import { clearSessionCookies } from "../../utils/access";
 import { extractApiErrorMessage } from "../../utils/api";
+import { getHouseholdId, getPostSignInLocation, householdLocation } from "../../utils/householdRoutes";
 
 export default function ChangePassword() {
   const router = useRouter();
@@ -22,7 +23,9 @@ export default function ChangePassword() {
       if (!active) return;
 
       if (destination !== router.pathname) {
-        router.replace({ pathname: destination });
+        router.replace(destination === "/"
+          ? householdLocation("/", getHouseholdId(router.query.household))
+          : getPostSignInLocation(router.query.household));
         return;
       }
 
@@ -42,7 +45,7 @@ export default function ChangePassword() {
       await changePassword(values);
       Cookies.set("must_change_password", "0");
       toast.success("Password changed successfully", { position: "top-center" });
-      await router.replace({ pathname: getDefaultLandingPath() });
+      await router.replace(getPostSignInLocation(router.query.household));
     } catch (error) {
       toast.error(
         extractApiErrorMessage(error, "Unable to change password."),

@@ -30,6 +30,8 @@
     "eslint": "8.34.0",
     "eslint-config-next": "13.1.6",
     "js-cookie": "^3.0.1",
+    "leaflet": "1.9.4",
+    "leaflet.markercluster": "1.5.3",
     "moment": "^2.29.4",
     "moment-timezone": "^0.5.41",
     "next": "^13.1.6",

@@ -1,0 +1,277 @@
+.title {
+  margin: 0 0 0.75rem;
+  color: var(--registry-navy);
+  font-size: 1.4rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.summaryCard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 34rem);
+  border: 1px solid var(--registry-border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(11, 49, 93, 0.06);
+}
+
+.metric {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+}
+
+.metric + .metric {
+  border-inline-start: 1px solid var(--registry-border);
+}
+
+.metricIcon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--registry-navy);
+  background: #e7eff8;
+  font-size: 1.15rem;
+}
+
+.metric + .metric .metricIcon {
+  color: #20645a;
+  background: #e9f5f1;
+}
+
+.metricValue {
+  margin: 0;
+}
+
+.metricValue dt {
+  color: #52667d;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.metricValue dd {
+  margin: 0.14rem 0 0;
+  color: var(--registry-navy);
+  font-size: 1.45rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  margin: 0 0 0.75rem;
+  color: var(--registry-navy);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.headList,
+.profileList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.headList {
+  gap: 0.25rem;
+}
+
+.head,
+.state {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--registry-border);
+  background: #fff;
+}
+
+.state {
+  border-radius: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.identity,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.identity {
+  min-width: 0;
+}
+
+.identity h3,
+.profileSummary h3 {
+  margin: 0;
+  color: #0b315d;
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  flex: none;
+  color: #0b315d;
+  background-color: #e7eff8;
+}
+
+.actions {
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.pagination {
+  margin-top: 1rem;
+  text-align: right;
+}
+
+.qr {
+  display: grid;
+  justify-items: center;
+  padding: 1rem;
+  color: #52667d;
+  font-size: 0.8rem;
+}
+
+.qr span {
+  margin-top: 1rem;
+}
+
+.membersModal :global(.ant-modal-content) {
+  padding: 0;
+}
+
+.membersModal :global(.ant-modal-header) {
+  margin: 0;
+  padding: 0.85rem 3.25rem 0.85rem 1rem;
+  border-bottom: 1px solid #dce4ec;
+  background-color: #f0f6fb;
+}
+
+.membersModal :global(.ant-modal-body) {
+  padding: 0.85rem 1rem 1rem;
+}
+
+.modalTitle {
+  color: #0b315d;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.modalMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin-top: 0.25rem;
+  color: #52667d;
+  font-size: 0.82rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.profileList {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  align-items: start;
+  gap: 0.6rem;
+  max-height: min(68vh, 680px);
+  max-height: min(68dvh, 680px);
+  overflow: auto;
+}
+
+.profile {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid #dce4ec;
+  border-radius: 12px;
+  background: #f7f9fc;
+}
+
+.headProfile {
+  border-color: #278457;
+  box-shadow: inset 0 0 0 1px #278457;
+}
+
+.profileSummary {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  text-align: center;
+}
+
+.relationship,
+.headLabel,
+.accessNote {
+  margin: 0.2rem 0 0;
+  color: #52667d;
+  font-size: 0.78rem;
+}
+
+.headLabel {
+  color: #20643f;
+  font-weight: 700;
+}
+
+.accessNote {
+  margin: 0;
+  text-align: center;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid #dce4ec;
+}
+
+.fields dt {
+  color: #52667d;
+  font-size: 0.72rem;
+}
+
+.fields dd {
+  margin: 0.14rem 0 0;
+  color: #152238;
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .actions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+}
+
+@media (max-width: 440px) {
+  .summaryCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metric + .metric {
+    border-block-start: 1px solid var(--registry-border);
+    border-inline-start: 0;
+  }
+}
