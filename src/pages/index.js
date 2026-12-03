@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import { login } from "./api/login";
-import { getDefaultLandingPath } from "../utils/access";
+import { getPostSignInLocation } from "../utils/householdRoutes";
 
 export default function Home() {
   const router = useRouter();
@@ -47,9 +47,7 @@ export default function Home() {
       Cookies.set("tokenApiUrl", process.env.NEXT_PUBLIC_API_URL || "");
 
       toast.success("Login successful", { position: "top-center" });
-      await router.replace({
-        pathname: mustChangePassword ? "/change-password" : getDefaultLandingPath(),
-      });
+      await router.replace(getPostSignInLocation(router.query.household, mustChangePassword));
     } catch (error) {
       toast.error("Login failed", { position: "top-center" });
     } finally {

@@ -39,6 +39,8 @@ const ROUTE_ROLE_ACCESS = {
   "/religions": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
   "/tribes": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
   "/voters": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
+  "/voter-map": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
+  "/households": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
   "/recipients": [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.VOTER_EDITOR, USER_ROLES.MUNICIPAL_STAFF, USER_ROLES.VIEWER],
   "/voter-imports": [USER_ROLES.ADMIN],
   "/account": [USER_ROLES.ADMIN],
@@ -141,6 +143,8 @@ export function filterMenuByAccess(menuItems = []) {
   const role = getUserRole();
 
   return menuItems.reduce((visibleItems, item) => {
+    if (item?.hidden) return visibleItems;
+
     if (Array.isArray(item?.allowedRoles) && item.allowedRoles.length > 0) {
       if (!item.allowedRoles.includes(role)) return visibleItems;
     }

@@ -3030,7 +3030,7 @@ table, th, td {
 }
 
 .voter-record-actions {
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   justify-content: flex-end;
   gap: 0.45rem;
 }
@@ -3094,6 +3094,32 @@ table, th, td {
   font-size: 0.98rem;
   font-weight: 820;
   letter-spacing: 0.025em;
+}
+
+.voter-record-details-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 280ms ease, opacity 220ms ease, visibility 0s linear 280ms;
+}
+
+.voter-record--expanded .voter-record-details-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.voter-record-details-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voter-record-details-panel {
+    transition: none;
+  }
 }
 
 .voter-record-details {
@@ -3661,16 +3687,6 @@ table, th, td {
   border-color: #0d3a67;
   background: #0d3a67;
 }
-.voter-record-actions .voter-record-sms-action:not(:disabled) {
-  border-color: #2b6cb0;
-  color: #1e5c99;
-}
-
-.voter-record-actions .voter-record-sms-action:not(:disabled):hover {
-  border-color: #174f86;
-  color: #174f86;
-}
-
 .voter-sms-recipient {
   display: flex;
   flex-direction: column;
@@ -4218,29 +4234,12 @@ table, th, td {
     flex-direction: column;
   }
 
-  .voter-record-header {
-    align-items: flex-start;
-    flex-direction: row;
-  }
-
   .voter-registry-hero-actions {
     justify-content: space-between;
   }
 
   .voter-registry-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .voter-record-actions {
-    align-items: stretch;
-    flex: 0 0 clamp(118px, 26vw, 132px);
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-  }
-
-  .voter-record-actions .ant-btn {
-    width: 100%;
   }
 
   .voter-record-facts,
@@ -4313,6 +4312,11 @@ table, th, td {
 
   .voter-record-identity {
     align-items: flex-start;
+  }
+
+  .voter-record-header {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .voter-record-avatar {

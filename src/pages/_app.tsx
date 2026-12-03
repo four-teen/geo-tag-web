@@ -1,3 +1,5 @@
+import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster/dist/MarkerCluster.css";
 import "@/styles/globals.css";
 import "react-toastify/dist/ReactToastify.css";
 

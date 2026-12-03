@@ -4,12 +4,12 @@ import { useRouter } from "next/router";
 import {
   Button,
   Card,
+  Dropdown,
   Empty,
   Form,
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Skeleton,
   Spin,
@@ -21,6 +21,7 @@ import {
   DownOutlined,
   DownloadOutlined,
   EditOutlined,
+  EllipsisOutlined,
   EnvironmentOutlined,
   FilterOutlined,
   HomeOutlined,
@@ -47,13 +48,14 @@ import { GetRecipients, postRecipient, updateRecipient, deleteRecipient, getVote
 import { GetReligions } from "../api/religion";
 import { GetTribes } from "../api/tribe";
 import { canDeleteActions, GEO_PERMISSIONS, hasAnyPermission } from "../../utils/access";
-import { extractApiErrorMessage, getApiBaseUrl } from "../../utils/api";
+import { extractApiErrorMessage } from "../../utils/api";
+import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperText, voterInitials } from "../../utils/voterDisplay";
 import { logStaffAction } from "../../utils/activity";
 
 const PAGE_SIZE = 20;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const NONE_OPTION_VALUE = "__NONE__";
-const SMS_ENABLED = false;
+const SMS_ENABLED = true;
 const BLANK_OPTION = { value: NONE_OPTION_VALUE, label: "Blank" };
 const HOUSEHOLD_RELATIONSHIPS = [
   "Spouse / Partner",
@@ -93,34 +95,11 @@ const normalize = (v) => String(v || "").trim().toLowerCase();
 const isActive = (v) => ["active", "verified", "pending"].includes(normalize(v));
 const statusLabel = (v) => (isActive(v) ? "KAPAMILYA" : "NON KAPAMILYA");
 const formStatus = (v) => (isActive(v) ? "ACTIVE" : "INACTIVE");
-const toUpperText = (v) => String(v || "").trim().toUpperCase();
-const toLowerText = (v) => String(v || "").trim().toLowerCase();
-const toProperText = (v) =>
-  toLowerText(v).replace(/(^|[\s\-'])([a-z])/g, (_, start, letter) => `${start}${letter.toUpperCase()}`);
-
-const fmtDate = (v) => {
-  if (!v) return "-";
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? "-" : d.toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "2-digit" });
-};
 const fmtDateTime = (v) => {
   if (!v) return "-";
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString("en-PH", { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 };
-const fullName = (r) => {
-  const last = toUpperText(r?.last_name);
-  const first = toProperText(r?.first_name);
-  const middle = toProperText(r?.middle_name);
-  const extension = toUpperText(r?.extension);
-  return `${last}${first ? `, ${first}` : ""}${middle ? ` ${middle}` : ""}${extension ? ` ${extension}` : ""}`.trim() || "No name";
-};
-const voterInitials = (r) => {
-  const first = toUpperText(r?.first_name).charAt(0);
-  const last = toUpperText(r?.last_name).charAt(0);
-  return `${first}${last}` || "VR";
-};
-const displayValue = (value, fallback = "Not recorded") => String(value ?? "").trim() || fallback;
 const voterQrValue = (record, barangay, purok) => [
   "MUNICIPAL VOTER REGISTRY",
   `Record ID: ${String(record?.recipient_id || "").padStart(6, "0")}`,
@@ -133,15 +112,6 @@ const voterQrValue = (record, barangay, purok) => [
   `Sex: ${displayValue(toProperText(record?.sex))}`,
 ].join("\n");
 
-const storedImageUrl = (r, field) => {
-  const absolute = String(r?.[`${field}_url`] || "").trim();
-  if (absolute) return absolute;
-  const raw = String(r?.[field] || "").trim();
-  if (!raw) return "";
-  if (/^(https?:\/\/|data:)/i.test(raw)) return raw;
-  const root = String(getApiBaseUrl() || "").replace(/\/api\/?$/i, "").replace(/\/+$/, "");
-  return root ? `${root}${raw.startsWith("/") ? raw : `/${raw}`}` : raw;
-};
 const imageUrl = (r) => storedImageUrl(r, "profile_picture");
 const houseImageUrl = (r) => storedImageUrl(r, "house_picture");
 const coordinateValue = (value) => {
@@ -149,7 +119,6 @@ const coordinateValue = (value) => {
   const normalized = Number(value);
   return Number.isFinite(normalized) ? normalized : null;
 };
-const hasCoordinateInput = (value) => coordinateValue(value) !== null;
 const formatCoordinate = (value) => {
   const normalized = coordinateValue(value);
   return normalized === null ? "Not recorded" : normalized.toFixed(7);
@@ -179,6 +148,7 @@ export default function VotersPage() {
   const router = useRouter();
   const [form] = Form.useForm();
   const [smsForm] = Form.useForm();
+  const [confirmModal, confirmContextHolder] = Modal.useModal();
   const formBarangayId = Form.useWatch("barangay_id", form);
   const formLatitude = Form.useWatch("latitude", form);
   const formLongitude = Form.useWatch("longitude", form);
@@ -605,17 +575,6 @@ export default function VotersPage() {
     setLocationMeta({ accuracy: null, capturedAt: null });
   };
 
-  const clearResidenceLocation = () => {
-    geolocationRequestRef.current += 1;
-    setLocating(false);
-    form.setFieldsValue({ latitude: null, longitude: null });
-    form.setFields([
-      { name: "latitude", errors: [] },
-      { name: "longitude", errors: [] },
-    ]);
-    clearLocationMetadata();
-  };
-
   const captureCurrentLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       toast.error("Location services are not supported by this browser.");
@@ -679,27 +638,13 @@ export default function VotersPage() {
     if (Number.isFinite(selectedTribeId) && selectedTribeId > 0) {
       fd.append("tribe_id", String(selectedTribeId));
     }
-    const latitude = coordinateValue(vals?.latitude);
-    const longitude = coordinateValue(vals?.longitude);
-    if ((latitude === null) !== (longitude === null)) {
-      const message = "Latitude and longitude must be entered together.";
-      form.setFields([
-        { name: "latitude", errors: [message] },
-        { name: "longitude", errors: [message] },
-      ]);
-      return;
+    fd.append("latitude", String(vals.latitude));
+    fd.append("longitude", String(vals.longitude));
+    if (coordinateValue(locationMeta.accuracy) !== null) {
+      fd.append("location_accuracy_meters", String(locationMeta.accuracy));
     }
-    if (latitude !== null && longitude !== null) {
-      fd.append("latitude", String(latitude));
-      fd.append("longitude", String(longitude));
-      if (coordinateValue(locationMeta.accuracy) !== null) {
-        fd.append("location_accuracy_meters", String(locationMeta.accuracy));
-      }
-      if (locationMeta.capturedAt) {
-        fd.append("location_captured_at", locationMeta.capturedAt);
-      }
-    } else if (editing?.recipient_id && voterMapUrl(editing?.latitude, editing?.longitude)) {
-      fd.append("remove_location", "1");
+    if (locationMeta.capturedAt) {
+      fd.append("location_captured_at", locationMeta.capturedAt);
     }
     if (selectedBarangayId === undefined) {
       form.setFields([{ name: "barangay_id", errors: ["Barangay is required."] }]);
@@ -872,7 +817,9 @@ export default function VotersPage() {
         relationship_to_head: member.relationship_to_head,
       })));
       const household = response?.data?.data || null;
+      const previousMembers = households[householdVoter.recipient_id]?.members || [];
       const affectedIds = new Set([
+        ...previousMembers.map((member) => Number(member.recipient_id)),
         ...householdMembers.map((member) => Number(member.recipient_id)),
         ...(household?.members || []).map((member) => Number(member.recipient_id)),
       ]);
@@ -1101,7 +1048,9 @@ export default function VotersPage() {
         ) : (
           <section className="voter-registry-list" aria-label="Voter masterlist records">
             {voters.map((r) => {
-              const open = !!expanded[r.recipient_id];
+              const detailsExpanded = expanded[r.recipient_id];
+              const open = detailsExpanded === true;
+              const detailsId = `voter-details-${r.recipient_id}`;
               const active = isActive(r?.status);
               const precinct = toUpperText(r?.precinct_no) || "UNASSIGNED";
               const barangayLabel = getBarangayLabel(r);
@@ -1110,7 +1059,46 @@ export default function VotersPage() {
               const housePhoto = houseImageUrl(r);
               const residenceMapUrl = voterMapUrl(r?.latitude, r?.longitude);
               const household = households[r.recipient_id];
-              const householdLoaded = !!loadedHouseholds[r.recipient_id];
+              const householdLoading = loadingHouseholds[r.recipient_id] || !loadedHouseholds[r.recipient_id];
+              const canOpenHouseholdManager = canEditGeo && !householdLoading &&
+                (!household || Number(household.household_head_recipient_id) === Number(r.recipient_id));
+              const hasPhoneNumber = Boolean(String(r?.phone_number || "").trim());
+              const actions = [
+                {
+                  key: "sms",
+                  label: "Send SMS",
+                  icon: <MessageOutlined />,
+                  disabled: !SMS_ENABLED || !canEditGeo || !hasPhoneNumber,
+                  title: !SMS_ENABLED
+                    ? "SMS service is temporarily unavailable."
+                    : hasPhoneNumber ? "Send an individual SMS" : "This voter has no phone number.",
+                  onClick: () => openSmsComposer(r),
+                },
+                {
+                  key: "edit",
+                  label: "Edit",
+                  icon: <EditOutlined />,
+                  disabled: !canEditGeo,
+                  onClick: () => openEdit(r),
+                },
+              ];
+              if (canDeleteGeo) {
+                actions.push({
+                  key: "delete",
+                  label: "Delete",
+                  icon: <DeleteOutlined />,
+                  danger: true,
+                  disabled: deletingId === r.recipient_id,
+                  onClick: () => confirmModal.confirm({
+                    title: "Delete this voter?",
+                    content: "This action cannot be undone.",
+                    okText: "Delete",
+                    okButtonProps: { danger: true },
+                    autoFocusButton: "cancel",
+                    onOk: () => remove(r.recipient_id),
+                  }),
+                });
+              }
               return (
                 <article className={`voter-record${open ? " voter-record--expanded" : ""}`} key={r.recipient_id}>
                   <div className="voter-record-accent" />
@@ -1132,22 +1120,21 @@ export default function VotersPage() {
                       </div>
                     </div>
                     <div className="voter-record-actions">
-                      <Button aria-expanded={open} icon={open ? <UpOutlined /> : <DownOutlined />} onClick={() => toggleVoterDetails(r)}>{open ? "Less details" : "View details"}</Button>
-                       <Button
-                         className="voter-record-sms-action"
-                         icon={<MessageOutlined />}
-                         disabled={!SMS_ENABLED || !canEditGeo || !String(r?.phone_number || "").trim()}
-                         title={!SMS_ENABLED ? "SMS service is temporarily unavailable." : (!String(r?.phone_number || "").trim() ? "This voter has no phone number." : "Send an individual SMS")}
-                         onClick={() => openSmsComposer(r)}
-                       >
-                         Send SMS
-                       </Button>
-                       <Button icon={<EditOutlined />} disabled={!canEditGeo} onClick={() => openEdit(r)}>Edit</Button>
-                       {canDeleteGeo ? (
-                         <Popconfirm title="Delete this voter?" description="This action cannot be undone." onConfirm={() => remove(r.recipient_id)}>
-                           <Button danger icon={<DeleteOutlined />} disabled={deletingId === r.recipient_id} loading={deletingId === r.recipient_id}>Delete</Button>
-                         </Popconfirm>
-                       ) : null}
+                      <Button
+                        aria-expanded={open}
+                        aria-controls={detailsId}
+                        icon={open ? <UpOutlined /> : <DownOutlined />}
+                        onClick={() => toggleVoterDetails(r)}
+                      >
+                        {open ? "Less details" : "View details"}
+                      </Button>
+                      <Dropdown menu={{ items: actions }} trigger={["click"]} placement="bottomRight">
+                        <Button
+                          aria-label={`More actions for ${fullName(r)}`}
+                          aria-haspopup="menu"
+                          icon={<EllipsisOutlined />}
+                        />
+                      </Dropdown>
                     </div>
                   </header>
 
@@ -1161,93 +1148,106 @@ export default function VotersPage() {
                     </dl>
                   </div>
 
-                  {open ? (
-                    <section className="voter-record-details" aria-label={`Supplementary information for ${fullName(r)}`}>
-                      <div className="voter-record-details-content">
-                        <div>
-                          <div className="voter-record-details-heading">
-                            <h3>Supplementary voter information</h3>
-                            <span>Demographic and contact details</span>
-                          </div>
-                          <dl>
-                            <div><dt>Marital status</dt><dd>{displayValue(toProperText(r?.marital_status))}</dd></div>
-                            <div><dt>Occupation</dt><dd>{displayValue(toProperText(r?.occupation))}</dd></div>
-                            <div><dt>Phone number</dt><dd>{displayValue(r?.phone_number)}</dd></div>
-                            <div><dt>Religion</dt><dd>{displayValue(toProperText(r?.religion))}</dd></div>
-                            <div><dt>Tribe</dt><dd>{displayValue(toProperText(r?.tribe_name || r?.tribe))}</dd></div>
-                            <div><dt>Created</dt><dd>{displayValue(fmtDateTime(r?.created_at))}</dd></div>
-                            <div><dt>Last updated</dt><dd>{displayValue(fmtDateTime(r?.updated_at))}</dd></div>
-                          </dl>
-                          <section className="voter-household" aria-label={"Household for " + fullName(r)}>
-                            <div className="voter-household-heading">
-                              <div><TeamOutlined /><strong>Household</strong></div>
-                              {canEditGeo ? <Button size="small" icon={<UserAddOutlined />} onClick={() => openHouseholdManager(r)}>{household?.members?.length ? "Manage household" : "Create household"}</Button> : null}
-                            </div>
-                            {loadingHouseholds[r.recipient_id] || !householdLoaded ? (
-                              <span className="voter-household-note">Loading household members...</span>
-                            ) : household?.members?.length ? (
-                              <div className="voter-household-members">
-                                {household.members.map((member) => (
-                                  <div className="voter-household-member" key={member.recipient_id}>
-                                    <span>{fullName(member)}</span>
-                                    <small>{member.relationship_to_head}</small>
-                                  </div>
-                                ))}
+                  <div
+                    id={detailsId}
+                    className="voter-record-details-panel"
+                    aria-hidden={!open}
+                    inert={open ? undefined : ""}
+                  >
+                    <div className="voter-record-details-clip">
+                      {detailsExpanded !== undefined ? (
+                        <section className="voter-record-details" aria-label={`Supplementary information for ${fullName(r)}`}>
+                          <div className="voter-record-details-content">
+                            <div>
+                              <div className="voter-record-details-heading">
+                                <h3>Supplementary voter information</h3>
+                                <span>Demographic and contact details</span>
                               </div>
-                            ) : (
-                              <span className="voter-household-note">No household assigned yet.</span>
-                            )}
-                          </section>
-                        </div>
-                        <aside className="voter-record-sidecar">
-                          <section className="voter-record-house-photo" aria-label={`House photo for ${fullName(r)}`}>
-                            <div className="voter-record-sidecar-heading"><HomeOutlined /><span>Registered residence</span></div>
-                            {housePhoto ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={housePhoto} alt={`House of ${fullName(r)}`} />
-                            ) : (
-                              <div className="voter-record-house-photo__empty"><HomeOutlined /><span>No house photo recorded</span></div>
-                            )}
-                          </section>
-                          <section className="voter-record-location" aria-label={`Residence location for ${fullName(r)}`}>
-                            <div className="voter-record-sidecar-heading"><EnvironmentOutlined /><span>Residence location</span></div>
-                            {residenceMapUrl ? (
-                              <>
-                                <dl>
-                                  <div><dt>Latitude</dt><dd>{formatCoordinate(r?.latitude)}</dd></div>
-                                  <div><dt>Longitude</dt><dd>{formatCoordinate(r?.longitude)}</dd></div>
-                                </dl>
-                                <p>
-                                  {r?.location_accuracy_meters ? `GPS accuracy ${formatLocationAccuracy(r.location_accuracy_meters)}` : "Coordinates entered manually"}
-                                  {r?.location_captured_at ? ` · ${fmtDateTime(r.location_captured_at)}` : ""}
-                                </p>
-                                <Button
-                                  block
-                                  icon={<EnvironmentOutlined />}
-                                  href={residenceMapUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={() => logStaffAction("OPEN_VOTER_MAP", { entityId: r.recipient_id })}
-                                >
-                                  View on map
-                                </Button>
-                              </>
-                            ) : (
-                              <div className="voter-record-location__empty"><EnvironmentOutlined /><span>No residence location recorded</span></div>
-                            )}
-                          </section>
-                          <section className="voter-record-qr" aria-label={`Downloadable QR for ${fullName(r)}`}>
-                          <div className="voter-record-qr-heading"><QrcodeOutlined /><span>Registry QR</span></div>
-                          <div className="voter-record-qr-code">
-                            <QRCode id={`voter-qr-${r.recipient_id}`} value={qrValue} size={112} level="M" bgColor="#ffffff" fgColor="#071f3c" />
+                              <dl>
+                                <div><dt>Marital status</dt><dd>{displayValue(toProperText(r?.marital_status))}</dd></div>
+                                <div><dt>Occupation</dt><dd>{displayValue(toProperText(r?.occupation))}</dd></div>
+                                <div><dt>Phone number</dt><dd>{displayValue(r?.phone_number)}</dd></div>
+                                <div><dt>Religion</dt><dd>{displayValue(toProperText(r?.religion))}</dd></div>
+                                <div><dt>Tribe</dt><dd>{displayValue(toProperText(r?.tribe_name || r?.tribe))}</dd></div>
+                                <div><dt>Created</dt><dd>{displayValue(fmtDateTime(r?.created_at))}</dd></div>
+                                <div><dt>Last updated</dt><dd>{displayValue(fmtDateTime(r?.updated_at))}</dd></div>
+                              </dl>
+                              <section className="voter-household" aria-label={"Household for " + fullName(r)}>
+                                <div className="voter-household-heading">
+                                  <div><TeamOutlined /><strong>Household</strong></div>
+                                  {canOpenHouseholdManager ? (
+                                    <Button size="small" icon={<UserAddOutlined />} onClick={() => openHouseholdManager(r)}>
+                                      {household ? "Manage household" : "Create household"}
+                                    </Button>
+                                  ) : null}
+                                </div>
+                                {householdLoading ? (
+                                  <span className="voter-household-note">Loading household members...</span>
+                                ) : household?.members?.length ? (
+                                  <div className="voter-household-members">
+                                    {household.members.map((member) => (
+                                      <div className="voter-household-member" key={member.recipient_id}>
+                                        <span>{fullName(member)}</span>
+                                        <small>{member.relationship_to_head}</small>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="voter-household-note">No household assigned yet.</span>
+                                )}
+                              </section>
+                            </div>
+                            <aside className="voter-record-sidecar">
+                              <section className="voter-record-house-photo" aria-label={`House photo for ${fullName(r)}`}>
+                                <div className="voter-record-sidecar-heading"><HomeOutlined /><span>Registered residence</span></div>
+                                {housePhoto ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={housePhoto} alt={`House of ${fullName(r)}`} />
+                                ) : (
+                                  <div className="voter-record-house-photo__empty"><HomeOutlined /><span>No house photo recorded</span></div>
+                                )}
+                              </section>
+                              <section className="voter-record-location" aria-label={`Residence location for ${fullName(r)}`}>
+                                <div className="voter-record-sidecar-heading"><EnvironmentOutlined /><span>Residence location</span></div>
+                                {residenceMapUrl ? (
+                                  <>
+                                    <dl>
+                                      <div><dt>Latitude</dt><dd>{formatCoordinate(r?.latitude)}</dd></div>
+                                      <div><dt>Longitude</dt><dd>{formatCoordinate(r?.longitude)}</dd></div>
+                                    </dl>
+                                    <p>
+                                      {r?.location_accuracy_meters ? `GPS accuracy ${formatLocationAccuracy(r.location_accuracy_meters)}` : "Coordinates entered manually"}
+                                      {r?.location_captured_at ? ` · ${fmtDateTime(r.location_captured_at)}` : ""}
+                                    </p>
+                                    <Button
+                                      block
+                                      icon={<EnvironmentOutlined />}
+                                      href={residenceMapUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={() => logStaffAction("OPEN_VOTER_MAP", { entityId: r.recipient_id })}
+                                    >
+                                      View on map
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <div className="voter-record-location__empty"><EnvironmentOutlined /><span>No residence location recorded</span></div>
+                                )}
+                              </section>
+                              <section className="voter-record-qr" aria-label={`Downloadable QR for ${fullName(r)}`}>
+                              <div className="voter-record-qr-heading"><QrcodeOutlined /><span>Registry QR</span></div>
+                              <div className="voter-record-qr-code">
+                                <QRCode id={`voter-qr-${r.recipient_id}`} value={qrValue} size={112} level="M" bgColor="#ffffff" fgColor="#071f3c" />
+                              </div>
+                              <p>Record #{String(r.recipient_id).padStart(6, "0")} · Precinct {precinct}</p>
+                              <Button block icon={<DownloadOutlined />} onClick={() => downloadVoterQr(r)}>Download QR</Button>
+                              </section>
+                            </aside>
                           </div>
-                          <p>Record #{String(r.recipient_id).padStart(6, "0")} · Precinct {precinct}</p>
-                          <Button block icon={<DownloadOutlined />} onClick={() => downloadVoterQr(r)}>Download QR</Button>
-                          </section>
-                        </aside>
-                      </div>
-                    </section>
-                  ) : null}
+                        </section>
+                      ) : null}
+                    </div>
+                  </div>
                 </article>
               );
             })}
@@ -1258,6 +1258,8 @@ export default function VotersPage() {
         {loadingMore ? <div className="voter-registry-loading"><Spin size="small" /><span>Loading more voter records...</span></div> : null}
         {!loading && voters.length > 0 && !hasMore ? <p className="voter-registry-end">End of registry results</p> : null}
       </main>
+
+      {confirmContextHolder}
 
       <Modal
         title={(
@@ -1422,41 +1424,28 @@ export default function VotersPage() {
                 </div>
                 <div className="voter-form-location-actions">
                   <Button className="voter-location-capture" type="primary" icon={<EnvironmentOutlined />} loading={locating} onClick={captureCurrentLocation}>Get current location</Button>
-                  <Button disabled={!hasCoordinateInput(formLatitude) && !hasCoordinateInput(formLongitude) && !locating} onClick={clearResidenceLocation}>Clear</Button>
                 </div>
               </div>
               <div className="voter-form-grid voter-form-grid--two voter-form-location-inputs">
                 <Form.Item
                   label="Latitude"
                   name="latitude"
-                  dependencies={["longitude"]}
                   rules={[
+                    { required: true, message: "Enter the latitude." },
                     { type: "number", min: -90, max: 90, message: "Latitude must be between -90 and 90." },
-                    ({ getFieldValue }) => ({
-                      validator(_, value) {
-                        if (hasCoordinateInput(value) === hasCoordinateInput(getFieldValue("longitude"))) return Promise.resolve();
-                        return Promise.reject(new Error("Enter both latitude and longitude."));
-                      },
-                    }),
                   ]}
                 >
-                  <InputNumber controls={false} precision={7} step={0.0000001} placeholder="e.g. 7.4475000" onChange={clearLocationMetadata} />
+                  <InputNumber controls={false} precision={7} step={0.0000001} placeholder="e.g. 6.6300000" onChange={clearLocationMetadata} />
                 </Form.Item>
                 <Form.Item
                   label="Longitude"
                   name="longitude"
-                  dependencies={["latitude"]}
                   rules={[
+                    { required: true, message: "Enter the longitude." },
                     { type: "number", min: -180, max: 180, message: "Longitude must be between -180 and 180." },
-                    ({ getFieldValue }) => ({
-                      validator(_, value) {
-                        if (hasCoordinateInput(value) === hasCoordinateInput(getFieldValue("latitude"))) return Promise.resolve();
-                        return Promise.reject(new Error("Enter both latitude and longitude."));
-                      },
-                    }),
                   ]}
                 >
-                  <InputNumber controls={false} precision={7} step={0.0000001} placeholder="e.g. 124.6733000" onChange={clearLocationMetadata} />
+                  <InputNumber controls={false} precision={7} step={0.0000001} placeholder="e.g. 124.5900000" onChange={clearLocationMetadata} />
                 </Form.Item>
               </div>
               {formResidenceMapUrl ? (

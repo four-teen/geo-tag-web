@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  CompassOutlined,
   DashboardOutlined,
   EnvironmentOutlined,
   FileTextOutlined,
   HistoryOutlined,
+  HomeOutlined,
+  ImportOutlined,
   LogoutOutlined,
   ReadOutlined,
   TagsOutlined,
@@ -69,6 +72,18 @@ const baseMenu = [
         allowedRoles: sharedRoles,
       },
       {
+        label: "Voter Map",
+        key: "/voter-map",
+        icon: <CompassOutlined />,
+        allowedRoles: sharedRoles,
+      },
+      {
+        label: "Households",
+        key: "/households",
+        icon: <HomeOutlined />,
+        allowedRoles: sharedRoles,
+      },
+      {
         label: 'Reports',
         key: '/reports',
         icon: <FileTextOutlined />,
@@ -77,6 +92,8 @@ const baseMenu = [
       {
         label: "Voter Imports",
         key: "/voter-imports",
+        icon: <ImportOutlined />,
+        hidden: true,
         allowedRoles: [USER_ROLES.ADMIN],
       },
       {

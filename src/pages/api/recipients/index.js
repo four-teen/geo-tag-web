@@ -16,6 +16,13 @@ export async function GetRecipients(params = {}) {
   });
 }
 
+export async function getVoterMap(signal) {
+  return axios.get(buildApiUrl("/bow/voters/map"), {
+    headers: authHeaders(),
+    signal,
+  });
+}
+
 export async function postRecipient(formData) {
   return axios.post(buildApiUrl("/bow/voters"), formData, {
     headers: authHeaders(),
@@ -41,6 +48,21 @@ export async function deleteRecipient(id) {
 export async function getVoterHousehold(id) {
   return axios.get(buildApiUrl(`/bow/voters/${id}/household`), {
     headers: authHeaders(),
+  });
+}
+
+export async function getHouseholds(params = {}, signal) {
+  return axios.get(buildApiUrl("/bow/households"), {
+    headers: authHeaders(),
+    params,
+    signal,
+  });
+}
+
+export async function getHouseholdDetails(id, signal) {
+  return axios.get(buildApiUrl("/bow/households/" + id), {
+    headers: authHeaders(),
+    signal,
   });
 }
 

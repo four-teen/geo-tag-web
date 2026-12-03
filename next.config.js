@@ -5,6 +5,14 @@ const withPWA = require('next-pwa')({
   register: true,
   skipWaiting: true,
   disable: isDev,
+  publicExcludes: ['!noprecache/**/*', '!data/sultan-kudarat/**/*'],
+  runtimeCaching: [
+    {
+      urlPattern: ({ url }) => /\/bow\/(?:households(?:\/\d+)?|voters\/map)\/?$/.test(url.pathname),
+      handler: 'NetworkOnly',
+    },
+    ...require('next-pwa/cache'),
+  ],
 })
 
 module.exports = withPWA({
