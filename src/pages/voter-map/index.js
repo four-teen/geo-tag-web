@@ -1,67 +1,86 @@
 import Head from "next/head";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { useEffect, useState } from "react";
-import { Alert, Skeleton } from "antd";
 import Cookies from "js-cookie";
+import LocationLoader from "../../components/LocationLoader";
 import Layout from "../layouts";
 import { Auth } from "../api/auth";
 import { getVoterMap } from "../api/recipients";
 import { extractApiErrorMessage } from "../../utils/api";
 import styles from "../../styles/VoterMap.module.css";
 
-const MapPanel = dynamic(() => import("../../components/SultanKudaratVoterMap"), {
-  ssr: false,
-  loading: () => <div className={styles.loading}><Skeleton active /></div>,
-});
-
 export default function VoterMapPage() {
-  const router = useRouter();
+  const { isReady, pathname } = useRouter();
   const [result, setResult] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!router.isReady) return;
+    if (!isReady) return;
     const request = new AbortController();
 
     async function loadMap() {
-      const destination = await Auth(router.pathname);
+      const destination = await Auth(pathname);
       if (request.signal.aborted) return;
-      if (destination !== router.pathname) {
-        void router.replace({ pathname: destination });
+      if (destination !== pathname) {
+        void Router.replace(destination);
         return;
       }
 
       try {
-        const { data } = await getVoterMap(request.signal);
-        if (!request.signal.aborted) setResult({ voters: data.data, total: data.counts.total });
+        const [{ default: Panel }, { data }] = await Promise.all([
+          import(/* webpackChunkName: "voter-map-panel" */ "../../components/SultanKudaratVoterMap"),
+          getVoterMap({
+            signal: request.signal,
+            onProgress: (update) => {
+              if (request.signal.aborted) return;
+              setProgress(update.percent === 100 ? { status: "Preparing the map…" } : update);
+            },
+          }),
+        ]);
+        if (!request.signal.aborted) setResult({ Panel, locations: data.data, counts: data.counts });
       } catch (error) {
         if (request.signal.aborted) return;
 
         if (error?.response?.status === 401) {
           Cookies.remove("accessToken");
-          void router.replace({ pathname: "/" });
+          void Router.replace("/");
           return;
         }
 
-        setResult({ error: extractApiErrorMessage(error, "Unable to load voter locations.") });
+        const message = error?.code === "ECONNABORTED"
+          ? "The voter map took too long to respond."
+          : extractApiErrorMessage(error, "Unable to load voter locations.");
+        setResult({ error: message });
+        request.abort();
       }
     }
 
     void loadMap();
     return () => request.abort();
-  }, [router]);
+  }, [isReady, pathname, attempt]);
+
+  const retry = () => {
+    setProgress(null);
+    setResult(null);
+    setAttempt((count) => count + 1);
+  };
+  const MapPanel = result?.Panel;
 
   return (
     <Layout>
       <Head><title>Voter Map</title></Head>
       <main className="voter-registry-page">
-        <h1 className={styles.title}>Sultan Kudarat voter map</h1>
+        <h1 className={styles.title}>Sultan Kudarat voter residence map</h1>
         {!result ? (
-          <div className={styles.loading}><Skeleton active /></div>
+          <LocationLoader progress={progress} label="Loading voter map" />
         ) : result.error ? (
-          <Alert type="error" message={result.error} showIcon />
+          <div className="dashboard-card dashboard-empty">
+            <p role="alert">{result.error}</p>
+            <button className="dashboard-retry" type="button" onClick={retry}>Try again</button>
+          </div>
         ) : (
-          <MapPanel voters={result.voters} total={result.total} />
+          <MapPanel locations={result.locations} counts={result.counts} />
         )}
       </main>
     </Layout>

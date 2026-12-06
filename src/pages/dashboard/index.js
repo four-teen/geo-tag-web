@@ -1,28 +1,21 @@
 import Head from "next/head";
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/router";
-import {
-  ApartmentOutlined,
-  BarChartOutlined,
-  EnvironmentOutlined,
-  IdcardOutlined,
-  SearchOutlined,
-  TeamOutlined,
-  WarningOutlined,
-} from "@ant-design/icons";
-import { Card, Empty, Progress, Skeleton } from "antd";
-import { toast } from "react-toastify";
+import { useEffect, useMemo, useState } from "react";
+import Router from "next/router";
+import ApartmentOutlined from "@ant-design/icons/ApartmentOutlined";
+import BarChartOutlined from "@ant-design/icons/BarChartOutlined";
+import EnvironmentOutlined from "@ant-design/icons/EnvironmentOutlined";
+import IdcardOutlined from "@ant-design/icons/IdcardOutlined";
+import SearchOutlined from "@ant-design/icons/SearchOutlined";
+import TeamOutlined from "@ant-design/icons/TeamOutlined";
+import WarningOutlined from "@ant-design/icons/WarningOutlined";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
 import { Auth } from "../api/auth";
 import { GetVoterInsights } from "../api/dashboard";
 import { extractApiErrorMessage } from "../../utils/api";
-
-const ApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
+import LocationLoader from "../../components/LocationLoader";
 
 const numberFormatter = new Intl.NumberFormat("en-PH");
-const PUROK_PAGE_SIZE = 24;
 
 const pct = (value) => `${Number(value || 0).toFixed(1)}%`;
 const whole = (value) => numberFormatter.format(Math.max(0, Number(value || 0)));
@@ -32,55 +25,63 @@ const coverage = (value, total) => (
 const clamp = (value) => Math.max(0, Math.min(100, Number(value || 0)));
 
 export default function AdminDashboard() {
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadingProgress, setLoadingProgress] = useState(null);
   const [insights, setInsights] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [barangaySearch, setBarangaySearch] = useState("");
-  const [purokFilter, setPurokFilter] = useState("all");
-  const [purokPage, setPurokPage] = useState(1);
-
-  const unauthorized = useCallback((error) => {
-    if (error?.response?.status === 401) {
-      Cookies.remove("accessToken");
-      router.push({ pathname: "/" });
-      return true;
-    }
-    return false;
-  }, [router]);
 
   useEffect(() => {
-    let mounted = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     const loadDashboard = async () => {
-      const auth = await Auth(router?.pathname);
-      if (!mounted) return;
+      const destination = await Auth("/dashboard");
+      if (signal.aborted) return;
 
-      if (auth !== router?.pathname) {
-        router.push({ pathname: auth });
+      if (destination !== "/dashboard") {
+        Router.replace(destination);
         return;
       }
 
       try {
-        setLoading(true);
-        const res = await GetVoterInsights({ compact: true });
-        if (!mounted) return;
-        setInsights(res?.data || null);
+        const { data } = await GetVoterInsights({
+          view: "coverage",
+          signal,
+          onProgress: (progress) => {
+            if (!signal.aborted) setLoadingProgress(progress);
+          },
+        });
+        if (!signal.aborted) setInsights(data || null);
       } catch (error) {
-        if (!mounted) return;
-        setInsights(null);
-        if (!unauthorized(error)) {
-          toast.error(extractApiErrorMessage(error, "Failed to load voter dashboard."));
+        if (signal.aborted) return;
+
+        if (error?.response?.status === 401) {
+          Cookies.remove("accessToken");
+          Router.replace("/");
+          return;
         }
+
+        const message = error?.code === "ECONNABORTED"
+          ? "The dashboard took too long to respond."
+          : extractApiErrorMessage(error, "Failed to load voter dashboard.");
+        setLoadError(message);
       } finally {
-        if (mounted) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     };
 
     loadDashboard();
-    return () => {
-      mounted = false;
-    };
-  }, [router, unauthorized]);
+    return () => controller.abort();
+  }, [attempt]);
+
+  const retry = () => {
+    setLoading(true);
+    setLoadingProgress(null);
+    setLoadError("");
+    setAttempt((count) => count + 1);
+  };
 
   const snapshot = insights?.snapshot || {};
   const barangayDistribution = useMemo(() => (
@@ -95,43 +96,6 @@ export default function AdminDashboard() {
       String(item.label || "").toLocaleLowerCase().includes(query)
     ));
   }, [barangayDistribution, barangaySearch]);
-  const purokDistribution = useMemo(() => (
-    Array.isArray(insights?.purok_distribution) ? insights.purok_distribution : []
-  ), [insights]);
-  const purokSummary = insights?.purok_summary || {};
-  const chartData = useMemo(() => (
-    insights?.evaluation_chart || { categories: [], series: [] }
-  ), [insights]);
-  const filteredPuroks = useMemo(() => {
-    if (purokFilter === "import") {
-      return purokDistribution.filter((item) => item.is_import_created);
-    }
-
-    if (purokFilter === "existing") {
-      return purokDistribution.filter((item) => !item.is_import_created);
-    }
-
-    return purokDistribution;
-  }, [purokDistribution, purokFilter]);
-  const purokPageCount = Math.max(1, Math.ceil(filteredPuroks.length / PUROK_PAGE_SIZE));
-  const visiblePuroks = useMemo(() => {
-    const start = (purokPage - 1) * PUROK_PAGE_SIZE;
-    return filteredPuroks.slice(start, start + PUROK_PAGE_SIZE);
-  }, [filteredPuroks, purokPage]);
-  const purokChartData = useMemo(() => ({
-    categories: visiblePuroks.map((item) => item.label),
-    series: [
-      {
-        name: "Existing purok",
-        data: visiblePuroks.map((item) => (item.is_import_created ? 0 : Number(item.total || 0))),
-      },
-      {
-        name: "Created by voter import",
-        data: visiblePuroks.map((item) => (item.is_import_created ? Number(item.total || 0) : 0)),
-      },
-    ],
-  }), [visiblePuroks]);
-
   const totalVoters = Number(snapshot.total_voters || 0);
   const assignedBarangay = Number(snapshot.assigned_barangay || 0);
   const assignedPurok = Number(snapshot.assigned_purok || 0);
@@ -141,13 +105,9 @@ export default function AdminDashboard() {
   const withoutBarangay = Math.max(0, totalVoters - assignedBarangay);
   const withoutPurok = Math.max(0, assignedBarangay - assignedPurok);
   const withoutOccupation = Math.max(0, Math.round(totalVoters * ((100 - occupationCoverage) / 100)));
-  const uniquePuroks = Number(purokSummary.unique_puroks || purokDistribution.length);
-  const existingPuroks = Number(purokSummary.existing_puroks || 0);
-  const importCreatedPuroks = Number(purokSummary.import_created_puroks || 0);
   const totalBarangays = Number(barangaySummary.total_barangays ?? barangayDistribution.length);
   const barangaysWithVoters = Number(barangaySummary.barangays_with_voters ?? 0);
   const barangaysWithoutVoters = Number(barangaySummary.barangays_without_voters ?? 0);
-  const purokChartHeight = Math.max(360, visiblePuroks.length * 34);
 
   const kpis = [
     {
@@ -205,175 +165,6 @@ export default function AdminDashboard() {
     },
   ];
 
-  const chartOptions = useMemo(() => ({
-    chart: {
-      type: "line",
-      toolbar: { show: false },
-      zoom: { enabled: false },
-      animations: { enabled: false },
-      redrawOnParentResize: true,
-      redrawOnWindowResize: true,
-      fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
-    },
-    colors: ["#0f766e", "#2563eb", "#d97706", "#7c3aed"],
-    stroke: {
-      curve: "smooth",
-      width: [3, 3, 3, 3],
-    },
-    grid: {
-      borderColor: "#e2e8f0",
-      strokeDashArray: 4,
-    },
-    markers: {
-      size: 4,
-      hover: { size: 6 },
-    },
-    legend: {
-      position: "top",
-      horizontalAlign: "left",
-      fontSize: "13px",
-      labels: { colors: "#475569" },
-    },
-    dataLabels: { enabled: false },
-    xaxis: {
-      categories: Array.isArray(chartData?.categories) ? chartData.categories : [],
-      labels: {
-        style: {
-          colors: "#64748b",
-          fontSize: "12px",
-        },
-      },
-      axisBorder: { show: false },
-      axisTicks: { show: false },
-    },
-    yaxis: {
-      labels: {
-        formatter: (value) => whole(Math.round(value)),
-        style: {
-          colors: "#64748b",
-          fontSize: "12px",
-        },
-      },
-    },
-    tooltip: {
-      theme: "light",
-      y: {
-        formatter: (value) => `${whole(value)} voters`,
-      },
-    },
-    responsive: [
-      {
-        breakpoint: 640,
-        options: {
-          legend: { position: 'bottom', horizontalAlign: 'center', fontSize: '11px' },
-          stroke: { width: [2, 2, 2, 2] },
-          markers: { size: 2, hover: { size: 4 } },
-          xaxis: {
-            labels: {
-              rotate: -40,
-              hideOverlappingLabels: true,
-              trim: true,
-              style: { colors: '#64748b', fontSize: '10px' },
-            },
-          },
-          yaxis: {
-            labels: { style: { colors: '#64748b', fontSize: '10px' } },
-          },
-        },
-      },
-    ],
-  }), [chartData]);
-
-  const purokChartOptions = useMemo(() => ({
-    chart: {
-      type: "bar",
-      stacked: true,
-      toolbar: { show: false },
-      zoom: { enabled: false },
-      animations: { enabled: false },
-      redrawOnParentResize: true,
-      redrawOnWindowResize: true,
-      fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
-    },
-    colors: ["#0f766e", "#d97706"],
-    plotOptions: {
-      bar: {
-        horizontal: true,
-        barHeight: "68%",
-        borderRadius: 4,
-      },
-    },
-    dataLabels: {
-      enabled: true,
-      formatter: (value) => (Number(value) > 0 ? whole(value) : ""),
-      style: {
-        fontSize: "11px",
-        fontWeight: 700,
-        colors: ["#ffffff"],
-      },
-    },
-    grid: {
-      borderColor: "#e2e8f0",
-      strokeDashArray: 4,
-    },
-    legend: {
-      position: "top",
-      horizontalAlign: "left",
-      fontSize: "13px",
-      labels: { colors: "#475569" },
-    },
-    xaxis: {
-      categories: purokChartData.categories,
-      labels: {
-        formatter: (value) => whole(Math.round(Number(value || 0))),
-        style: {
-          colors: "#64748b",
-          fontSize: "11px",
-        },
-      },
-      title: {
-        text: "Voter count",
-        style: { color: "#64748b", fontSize: "12px", fontWeight: 600 },
-      },
-    },
-    yaxis: {
-      labels: {
-        maxWidth: 300,
-        style: {
-          colors: "#475569",
-          fontSize: "11px",
-        },
-      },
-    },
-    tooltip: {
-      theme: "light",
-      y: {
-        formatter: (value) => `${whole(value)} voters`,
-      },
-    },
-    responsive: [
-      {
-        breakpoint: 640,
-        options: {
-          dataLabels: { enabled: false },
-          legend: { position: 'bottom', horizontalAlign: 'center', fontSize: '11px' },
-          plotOptions: { bar: { barHeight: '58%' } },
-          xaxis: {
-            title: { text: undefined },
-            labels: { style: { colors: '#64748b', fontSize: '10px' } },
-          },
-          yaxis: {
-            labels: {
-              maxWidth: 112,
-              style: { colors: '#475569', fontSize: '10px' },
-            },
-          },
-          grid: { padding: { left: 0, right: 4 } },
-        },
-      },
-    ],
-  }), [purokChartData]);
-
   return (
     <Layout>
       <Head>
@@ -391,19 +182,19 @@ export default function AdminDashboard() {
           </div>
           <div className="dashboard-live-badge">
             <span className="dashboard-live-dot" />
-            Live masterlist summary
+            Masterlist summary
           </div>
         </header>
 
         {loading ? (
-          <div className="space-y-4">
-            <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
-            <Card><Skeleton active paragraph={{ rows: 9 }} /></Card>
+          <LocationLoader progress={loadingProgress} label="Loading dashboard" />
+        ) : loadError ? (
+          <div className="dashboard-card dashboard-empty">
+            <p role="alert">{loadError}</p>
+            <button className="dashboard-retry" type="button" onClick={retry}>Try again</button>
           </div>
         ) : !insights ? (
-          <Card className="dashboard-card">
-            <Empty description="No voter analytics available yet." />
-          </Card>
+          <p className="dashboard-card dashboard-empty">No voter analytics available yet.</p>
         ) : (
           <>
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key voter metrics">
@@ -439,12 +230,11 @@ export default function AdminDashboard() {
                       </div>
                       <strong>{pct(barangayCoverage)}</strong>
                     </div>
-                    <Progress
-                      percent={clamp(barangayCoverage)}
-                      showInfo={false}
-                      strokeColor="#0f766e"
-                      trailColor="#e7efed"
-                      strokeWidth={10}
+                    <progress
+                      className="dashboard-coverage-progress"
+                      aria-label="Barangay assignment"
+                      max={100}
+                      value={clamp(barangayCoverage)}
                     />
                   </div>
 
@@ -456,12 +246,11 @@ export default function AdminDashboard() {
                       </div>
                       <strong>{pct(purokCoverage)}</strong>
                     </div>
-                    <Progress
-                      percent={clamp(purokCoverage)}
-                      showInfo={false}
-                      strokeColor="#2563eb"
-                      trailColor="#e8eefb"
-                      strokeWidth={10}
+                    <progress
+                      className="dashboard-coverage-progress dashboard-coverage-progress--purok"
+                      aria-label="Purok assignment"
+                      max={100}
+                      value={clamp(purokCoverage)}
                     />
                   </div>
                 </div>
@@ -562,110 +351,9 @@ export default function AdminDashboard() {
                   })}
                 </div>
               ) : (
-                <div className="dashboard-directory-empty">
-                  <Empty description={barangaySearch ? "No barangay matches your search." : "No barangays are available."} />
-                </div>
-              )}
-            </section>
-
-            <section className="dashboard-card">
-              <div className="dashboard-section-heading dashboard-section-heading--chart">
-                <div>
-                  <p className="dashboard-section-kicker">Purok distribution</p>
-                  <h2>Voters by unique purok</h2>
-                  <p>Each bar shows the voter count. Orange identifies puroks automatically created during a voter import.</p>
-                </div>
-                <ApartmentOutlined className="dashboard-heading-icon" />
-              </div>
-
-              <div className="dashboard-purok-summary" aria-label="Purok classification summary">
-                <span><strong>{whole(uniquePuroks)}</strong> unique puroks</span>
-                <span className="dashboard-purok-summary--existing"><strong>{whole(existingPuroks)}</strong> existing</span>
-                <span className="dashboard-purok-summary--created"><strong>{whole(importCreatedPuroks)}</strong> created by import</span>
-              </div>
-
-              <div className="dashboard-purok-toolbar" aria-label="Purok chart controls">
-                <div className="dashboard-purok-filters" role="group" aria-label="Filter puroks">
-                  {[
-                    { value: "all", label: "All" },
-                    { value: "existing", label: "Existing" },
-                    { value: "import", label: "Created by import" },
-                  ].map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className={purokFilter === item.value ? "is-active" : ""}
-                      aria-pressed={purokFilter === item.value}
-                      onClick={() => {
-                        setPurokFilter(item.value);
-                        setPurokPage(1);
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="dashboard-purok-pagination" aria-label="Purok chart pages">
-                  <span>
-                    {filteredPuroks.length > 0
-                      ? `${whole(((purokPage - 1) * PUROK_PAGE_SIZE) + 1)}-${whole(Math.min(purokPage * PUROK_PAGE_SIZE, filteredPuroks.length))} of ${whole(filteredPuroks.length)}`
-                      : "No puroks"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={purokPage <= 1}
-                    onClick={() => setPurokPage((page) => Math.max(1, page - 1))}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={purokPage >= purokPageCount}
-                    onClick={() => setPurokPage((page) => Math.min(purokPageCount, page + 1))}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-
-              {visiblePuroks.length > 0 ? (
-                <div className='dashboard-chart'>
-                  <ApexChart
-                    width='100%'
-                  type="bar"
-                  height={purokChartHeight}
-                  options={purokChartOptions}
-                  series={purokChartData.series}
-                  />
-                </div>
-              ) : (
-                <Empty description="No puroks match this classification." />
-              )}
-            </section>
-
-            <section className="dashboard-card">
-              <div className="dashboard-section-heading dashboard-section-heading--chart">
-                <div>
-                  <p className="dashboard-section-kicker">Data quality</p>
-                  <h2>Voter record evaluation</h2>
-                  <p>Compare age-group volume with occupation and location completeness.</p>
-                </div>
-                <BarChartOutlined className="dashboard-heading-icon" />
-              </div>
-
-              {Array.isArray(chartData?.series) && chartData.series.length > 0 ? (
-                <div className='dashboard-chart'>
-                  <ApexChart
-                    width='100%'
-                  type="line"
-                  height={380}
-                  options={chartOptions}
-                  series={chartData.series}
-                  />
-                </div>
-              ) : (
-                <Empty description="No evaluation chart data available." />
+                <p className="dashboard-empty">
+                  {barangaySearch ? "No barangay matches your search." : "No barangays are available."}
+                </p>
               )}
             </section>
           </>

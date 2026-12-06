@@ -12,10 +12,12 @@ import {
   TeamOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
-import { Button, Card, Empty, Progress, Skeleton } from "antd";
+import { Button, Card, Empty, Progress } from "antd";
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import Layout from "../../layouts";
+import LocationLoader from "../../../components/LocationLoader";
+import { getTransferProgress } from "../../../utils/loadJsonWithProgress";
 import { Auth } from "../../api/auth";
 import { GetVoterInsights } from "../../api/dashboard";
 import { extractApiErrorMessage } from "../../../utils/api";
@@ -32,6 +34,7 @@ const pct = (value) => clamp(value).toFixed(1) + "%";
 export default function StaffDashboard() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [progress, setProgress] = useState(null);
   const [insights, setInsights] = useState(null);
   const [sessionDetails, setSessionDetails] = useState({
     editorMode: false,
@@ -75,7 +78,12 @@ export default function StaffDashboard() {
 
       try {
         setLoading(true);
-        const response = await GetVoterInsights();
+        setProgress(null);
+        const response = await GetVoterInsights({
+          onDownloadProgress: (event) => {
+            if (mounted) setProgress(getTransferProgress(event, "Receiving staff dashboard data…"));
+          },
+        });
         if (mounted) setInsights(response?.data || null);
       } catch (error) {
         if (!mounted) return;
@@ -209,10 +217,7 @@ export default function StaffDashboard() {
         </header>
 
         {loading ? (
-          <div className="space-y-4">
-            <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
-            <Card><Skeleton active paragraph={{ rows: 9 }} /></Card>
-          </div>
+          <LocationLoader label="Loading staff dashboard" progress={progress} />
         ) : !insights ? (
           <Card className="dashboard-card">
             <Empty description="No staff dashboard data is available yet." />

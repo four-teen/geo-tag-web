@@ -16,6 +16,7 @@ import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from "@ant
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
 import { Auth } from "../api/auth";
 import { deleteTribe, GetTribes, postTribe, updateTribe } from "../api/tribe";
 import { canDeleteActions, GEO_PERMISSIONS, hasAnyPermission } from "../../utils/access";
@@ -27,7 +28,7 @@ export default function TribeManagementPage() {
   const canEditGeo = hasAnyPermission([GEO_PERMISSIONS.MANAGE_GEO, GEO_PERMISSIONS.EDIT_GEO]);
   const canDeleteGeo = canManageGeo && canDeleteActions();
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [tribes, setTribes] = useState([]);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -198,53 +199,58 @@ export default function TribeManagementPage() {
             />
           </div>
 
-          <div className="md:hidden space-y-3">
-            {!loading && filteredTribes.length === 0 ? (
-              <div className="py-4">
-                <Empty description="No tribes found." />
-              </div>
-            ) : (
-              filteredTribes.map((record) => {
-                const assignedCount = Number(record?.recipients_count || 0);
-                return (
-                  <div key={record.tribe_id} className="border border-slate-200 rounded-lg p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-base font-semibold text-slate-800">{record.tribe_name || "-"}</p>
-                        <p className="text-xs text-slate-500">Voters: {assignedCount}</p>
-                      </div>
-                      <Tag color={record.status === "ACTIVE" ? "green" : "red"}>{record.status || "INACTIVE"}</Tag>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Button block icon={<EditOutlined />} disabled={!canEditGeo} onClick={() => openEdit(record)}>
-                        Edit
-                      </Button>
-                      {canDeleteGeo ? (
-                        <Popconfirm
-                          title={assignedCount > 0 ? "This tribe has assigned voters." : "Delete this tribe?"}
-                          onConfirm={() => remove(record.tribe_id)}
-                          disabled={assignedCount > 0}
-                        >
-                          <Button block icon={<DeleteOutlined />} danger disabled={assignedCount > 0}>Delete</Button>
-                        </Popconfirm>
-                      ) : null}
-                    </div>
+          {loading ? (
+            <LocationLoader label="Loading tribes" />
+          ) : (
+            <>
+              <div className="md:hidden space-y-3">
+                {filteredTribes.length === 0 ? (
+                  <div className="py-4">
+                    <Empty description="No tribes found." />
                   </div>
-                );
-              })
-            )}
-          </div>
+                ) : (
+                  filteredTribes.map((record) => {
+                    const assignedCount = Number(record?.recipients_count || 0);
+                    return (
+                      <div key={record.tribe_id} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-base font-semibold text-slate-800">{record.tribe_name || "-"}</p>
+                            <p className="text-xs text-slate-500">Voters: {assignedCount}</p>
+                          </div>
+                          <Tag color={record.status === "ACTIVE" ? "green" : "red"}>{record.status || "INACTIVE"}</Tag>
+                        </div>
 
-          <div className="hidden md:block">
-            <Table
-              rowKey="tribe_id"
-              columns={columns}
-              dataSource={filteredTribes}
-              loading={loading}
-              scroll={{ x: 720 }}
-            />
-          </div>
+                        <div className="flex flex-col gap-2">
+                          <Button block icon={<EditOutlined />} disabled={!canEditGeo} onClick={() => openEdit(record)}>
+                            Edit
+                          </Button>
+                          {canDeleteGeo ? (
+                            <Popconfirm
+                              title={assignedCount > 0 ? "This tribe has assigned voters." : "Delete this tribe?"}
+                              onConfirm={() => remove(record.tribe_id)}
+                              disabled={assignedCount > 0}
+                            >
+                              <Button block icon={<DeleteOutlined />} danger disabled={assignedCount > 0}>Delete</Button>
+                            </Popconfirm>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="hidden md:block">
+                <Table
+                  rowKey="tribe_id"
+                  columns={columns}
+                  dataSource={filteredTribes}
+                  scroll={{ x: 720 }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </main>
 

@@ -20,6 +20,7 @@ import {
 import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined, StopOutlined, UploadOutlined, UserOutlined } from "@ant-design/icons";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
 import { Auth } from "../api/auth";
 import { createAccount, deleteAccount, disableAccount, getAccountOptions, getAccounts, updateAccount } from "../api/account";
 import { extractApiErrorMessage } from "../../utils/api";
@@ -110,7 +111,8 @@ export function AccountManagementPage({ mode = "administrator" }) {
     ? "Add, edit, delete, and manage user access details."
     : "Add, edit, and disable account access. Delete remains available only in the administrator module.";
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [initialProgress, setInitialProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [roleOptions, setRoleOptions] = useState(defaultRoleOptions);
@@ -203,12 +205,20 @@ export function AccountManagementPage({ mode = "administrator" }) {
       const allowed = await guardRoute();
       if (!allowed) return;
 
+      let showProgress = true;
       try {
         setLoading(true);
-        await Promise.all([loadOptions(), loadAccounts()]);
+        let completed = 0;
+        await Promise.all([loadOptions(), loadAccounts()].map(async (request) => {
+          await request;
+          completed += 1;
+          if (showProgress) setInitialProgress({ percent: completed * 50, status: "Loading accounts and access options…" });
+        }));
       } catch (error) {
         messageApi.error(extractApiErrorMessage(error, "Failed to load accounts."));
       } finally {
+        showProgress = false;
+        setInitialProgress(null);
         setLoading(false);
       }
     };
@@ -468,14 +478,16 @@ export function AccountManagementPage({ mode = "administrator" }) {
           />
         </div>
 
-        {filteredAccounts.length === 0 && !loading ? (
+        {loading ? (
+          <LocationLoader label="Loading accounts" progress={initialProgress} />
+        ) : filteredAccounts.length === 0 ? (
           <Card>
             <Empty description="No account records found." />
           </Card>
         ) : (
           <div className="space-y-3">
             {visibleAccounts.map((account) => (
-              <Card key={account.id} loading={loading}>
+              <Card key={account.id}>
                 <div className="flex flex-col gap-4">
                   <div className="flex items-start gap-3">
                     {account.avatar_url ? (

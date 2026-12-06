@@ -9,12 +9,13 @@ import {
   SearchOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { Button, DatePicker, Empty, Input, Select, Skeleton, Table, Tag } from "antd";
+import { Button, DatePicker, Empty, Input, Select, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import moment from "moment-timezone";
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
 import { Auth } from "../api/auth";
 import { getStaffActivityLogs } from "../api/activity-logs";
 import { extractApiErrorMessage } from "../../utils/api";
@@ -459,14 +460,13 @@ export default function StaffActivityLogPage() {
             <AuditOutlined className="dashboard-heading-icon" />
           </div>
 
-          {loading && rows.length === 0 ? (
-            <Skeleton active paragraph={{ rows: 10 }} />
+          {loading ? (
+            <LocationLoader label="Loading staff activity" />
           ) : (
             <Table
               rowKey={(record) => record.log_id || record.id || [record.created_at, record.user_id, record.event_code].join("-")}
               columns={columns}
               dataSource={rows}
-              loading={loading}
               scroll={{ x: 1200 }}
               locale={{ emptyText: <Empty description="No staff activity matches the selected filters." /> }}
               pagination={{

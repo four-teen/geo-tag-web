@@ -7,6 +7,7 @@ import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import { login } from "./api/login";
 import { getPostSignInLocation } from "../utils/householdRoutes";
+import LocationLoader from "../components/LocationLoader";
 
 export default function Home() {
   const router = useRouter();
@@ -111,11 +112,11 @@ export default function Home() {
                 size="large"
                 className="login-submit"
                 htmlType="submit"
-                loading={submitting}
                 disabled={submitting}
               >
                 Login
               </Button>
+              {submitting && <LocationLoader inline label="Signing in" />}
             </Form>
 
             <p className="login-version">Version 0.8</p>

@@ -1,18 +1,28 @@
 import React, { useState } from "react";
-import { Drawer, Button } from "antd";
-import { MenuOutlined, UserOutlined } from "@ant-design/icons";
+import MenuOutlined from "@ant-design/icons/MenuOutlined";
+import UserOutlined from "@ant-design/icons/UserOutlined";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import Cookies from "js-cookie";
+import LocationLoader from "../../../components/LocationLoader";
 
+const Drawer = dynamic(() => import("antd/lib/drawer"), {
+  ssr: false,
+  loading: ({ error, retry }) => (
+    <div className={error ? "route-loading" : "route-loading route-loading--indicator"}>
+      {error ? <button type="button" onClick={retry}>Try opening topics again</button> : <LocationLoader inline label="Opening topics" />}
+    </div>
+  ),
+});
 const AVATAR_UPDATED_EVENT = "geo-avatar-updated";
 
 function getAvatarStorageKey(userId) {
   return `geoAvatar:${userId || "guest"}`;
 }
 
-const NavBar = ({ menu, title = "Geo Tagging" }) => {
-  const [visible, setVisible] = useState(false);
+const NavBar = ({ menu, menuReady = true, title = "Geo Tagging" }) => {
+  const [visible, setVisible] = useState(null);
   const [username, setUsername] = useState("User");
   const [designation, setDesignation] = useState("User");
   const [userId, setUserId] = useState("guest");
@@ -47,48 +57,58 @@ const NavBar = ({ menu, title = "Geo Tagging" }) => {
   return (
     <nav className="navbar">
       <div className="navbar-brand">
-        <Button
-          className="menu"
-          type=""
-          icon={<MenuOutlined />}
+        <button
+          className="menu navbar-menu-toggle"
+          type="button"
+          aria-label="Open topics"
+          aria-haspopup="dialog"
+          aria-expanded={visible === true}
+          disabled={!menuReady}
           onClick={() => setVisible(true)}
-        />
-        <Drawer
-          title="Topics"
-          placement="left"
-          onClick={() => setVisible(false)}
-          onClose={() => setVisible(false)}
-          visible={visible}
-          width={280}
-          bodyStyle={{ padding: 0 }}
         >
-          <div className="mobile-drawer-content">
-            <div className="mobile-drawer-menu">{menu}</div>
+          <MenuOutlined />
+        </button>
+        {visible !== null && (
+          <Drawer
+            title="Topics"
+            placement="left"
+            onClose={() => setVisible(false)}
+            open={visible}
+            width={280}
+            bodyStyle={{ padding: 0 }}
+          >
+            <div className="mobile-drawer-content">
+              <div className="mobile-drawer-menu" onClick={(event) => {
+                if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.target.closest(".sidebar-navigation-item")) {
+                  setVisible(false);
+                }
+              }}>{menu}</div>
 
-            <div className="mobile-drawer-profile">
-              {avatarSrc ? (
-                <Image
-                  src={avatarSrc}
-                  alt={`${username} avatar`}
-                  width={44}
-                  height={44}
-                  className="sidebar-profile-avatar"
-                  unoptimized
-                />
-              ) : (
-                <div className="sidebar-profile-avatar sidebar-profile-avatar-fallback">
-                  {username.charAt(0).toUpperCase() || <UserOutlined />}
+              <div className="mobile-drawer-profile">
+                {avatarSrc ? (
+                  <Image
+                    src={avatarSrc}
+                    alt={`${username} avatar`}
+                    width={44}
+                    height={44}
+                    className="sidebar-profile-avatar"
+                    unoptimized
+                  />
+                ) : (
+                  <div className="sidebar-profile-avatar sidebar-profile-avatar-fallback">
+                    {username.charAt(0).toUpperCase() || <UserOutlined />}
+                  </div>
+                )}
+
+                <div className="sidebar-profile-text">
+                  <p className="sidebar-profile-name">{username}</p>
+                  <p className="sidebar-profile-role">{designation}</p>
                 </div>
-              )}
-
-              <div className="sidebar-profile-text">
-                <p className="sidebar-profile-name">{username}</p>
-                <p className="sidebar-profile-role">{designation}</p>
               </div>
             </div>
-          </div>
-        </Drawer>
-        <Link href={{ pathname: "/" }}>
+          </Drawer>
+        )}
+        <Link href="/" prefetch={false}>
           <Image
             src="/logo.jpg"
             width={80}

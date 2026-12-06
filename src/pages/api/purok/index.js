@@ -33,11 +33,12 @@ function authHeaders() {
  * GET /bow/purok/by-barangay/{barangay_id}
  * then adjust this function URL accordingly (we will keep it consistent later).
  */
-export async function GetPuroksByBarangay(barangay_id) {
+export async function GetPuroksByBarangay(barangay_id, signal) {
   return axios.get(
     buildApiUrl(`/bow/purok/by-barangay/${barangay_id}`),
     {
       headers: authHeaders(),
+      signal,
     }
   );
 }

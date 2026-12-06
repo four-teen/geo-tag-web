@@ -6,9 +6,19 @@ const withPWA = require('next-pwa')({
   skipWaiting: true,
   disable: isDev,
   publicExcludes: ['!noprecache/**/*', '!data/sultan-kudarat/**/*'],
+  buildExcludes: [
+    ({ asset, compilation }) => ['voter-editor', 'voter-qr', 'voter-map-panel'].some((name) => (
+      compilation.namedChunkGroups.get(name)?.chunks.some(
+        (chunk) => !chunk.canBeInitial() && chunk.files.has(asset.name),
+      )
+    )),
+  ],
   runtimeCaching: [
     {
-      urlPattern: ({ url }) => /\/bow\/(?:households(?:\/\d+)?|voters\/map)\/?$/.test(url.pathname),
+      urlPattern: ({ url }) => (
+        /^\/api\/(?:dashboard\/voter-insights|recipients\/(?:list|map))\/?$/.test(url.pathname) ||
+        /\/bow\/(?:dashboard\/voter-insights|households(?:\/\d+)?|voters(?:\/map|\/\d+\/household)?)\/?$/.test(url.pathname)
+      ),
       handler: 'NetworkOnly',
     },
     ...require('next-pwa/cache'),

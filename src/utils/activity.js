@@ -63,17 +63,22 @@ export function logStaffAction(actionCode, { entityId = null, pagePath = "" } = 
 
 export function installStaffPageContext() {
   const interceptorId = axios.interceptors.request.use((config) => {
-    if (typeof window === "undefined" || !canRecordStaffActivity()) return config;
+    const pagePath = getStaffPagePath();
+    if (!pagePath) return config;
 
     const headers = config.headers || {};
     if (typeof headers.set === "function") {
-      headers.set("X-Page-Path", window.location.pathname);
+      headers.set("X-Page-Path", pagePath);
     } else {
-      headers["X-Page-Path"] = window.location.pathname;
+      headers["X-Page-Path"] = pagePath;
     }
     config.headers = headers;
     return config;
   });
 
   return () => axios.interceptors.request.eject(interceptorId);
+}
+
+export function getStaffPagePath() {
+  return typeof window !== "undefined" && canRecordStaffActivity() ? window.location.pathname : null;
 }

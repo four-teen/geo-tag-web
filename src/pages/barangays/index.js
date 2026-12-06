@@ -16,6 +16,7 @@ import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
 import { Auth } from "../api/auth";
 import { GetBarangays, deleteBarangay, postBarangay, updateBarangay } from "../api/barangay";
 import { GetPuroksByBarangay, deletePurok, postPurok, updatePurok } from "../api/purok";
@@ -34,7 +35,9 @@ export default function BarangayGeoPage() {
   const canEditGeo = hasAnyPermission([GEO_PERMISSIONS.MANAGE_GEO, GEO_PERMISSIONS.EDIT_GEO]);
   const canDeleteGeo = canManageGeo && canDeleteActions();
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingPuroks, setLoadingPuroks] = useState(false);
+  const [loadingPrecincts, setLoadingPrecincts] = useState(false);
   const [barangays, setBarangays] = useState([]);
   const [barangaySearch, setBarangaySearch] = useState("");
   const [puroks, setPuroks] = useState([]);
@@ -89,22 +92,28 @@ export default function BarangayGeoPage() {
   };
 
   const loadPuroks = async (barangayId) => {
+    setLoadingPuroks(true);
     try {
       const res = await GetPuroksByBarangay(barangayId);
       const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
       setPuroks(rows);
     } catch (error) {
       if (!handleUnauthorized(error)) toast.error(extractApiErrorMessage(error, "Failed to load puroks."));
+    } finally {
+      setLoadingPuroks(false);
     }
   };
 
   const loadPrecincts = async (purokId) => {
+    setLoadingPrecincts(true);
     try {
       const res = await GetPrecinctsByPurok(purokId);
       const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
       setPrecincts(rows);
     } catch (error) {
       if (!handleUnauthorized(error)) toast.error(extractApiErrorMessage(error, "Failed to load precincts."));
+    } finally {
+      setLoadingPrecincts(false);
     }
   };
 
@@ -422,51 +431,56 @@ export default function BarangayGeoPage() {
             />
           </div>
 
-          <div className="md:hidden space-y-3">
-            {!loading && filteredBarangays.length === 0 ? (
-              <div className="py-4">
-                <Empty description="No barangays found." />
+          {loading ? (
+            <LocationLoader label="Loading barangays" />
+          ) : (
+            <>
+              <div className="md:hidden space-y-3">
+                {filteredBarangays.length === 0 ? (
+                  <div className="py-4">
+                    <Empty description="No barangays found." />
+                  </div>
+                ) : (
+                  filteredBarangays.map((record) => (
+                    <div key={record.barangay_id} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-base font-semibold text-slate-800">{record.barangay_name || "-"}</p>
+                        <Tag color={record.status === "ACTIVE" ? "green" : "red"}>{record.status || "INACTIVE"}</Tag>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <Button block icon={<EyeOutlined />} onClick={() => openPurokViewer(record)}>
+                          {canManageGeo ? "Add/View" : "View"} Purok ({getPurokCount(record)})
+                        </Button>
+                        <Button
+                          block
+                          icon={<EditOutlined />}
+                          disabled={!canEditGeo}
+                          onClick={() => openBarangayEditor(record)}
+                        >
+                          Edit
+                        </Button>
+                        {canDeleteGeo ? (
+                          <Popconfirm title="Delete this barangay?" onConfirm={() => removeBarangay(record.barangay_id)}>
+                            <Button block icon={<DeleteOutlined />} danger>Delete</Button>
+                          </Popconfirm>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
-            ) : (
-              filteredBarangays.map((record) => (
-                <div key={record.barangay_id} className="border border-slate-200 rounded-lg p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-base font-semibold text-slate-800">{record.barangay_name || "-"}</p>
-                    <Tag color={record.status === "ACTIVE" ? "green" : "red"}>{record.status || "INACTIVE"}</Tag>
-                  </div>
 
-                  <div className="flex flex-col gap-2">
-                    <Button block icon={<EyeOutlined />} onClick={() => openPurokViewer(record)}>
-                      {canManageGeo ? "Add/View" : "View"} Purok ({getPurokCount(record)})
-                    </Button>
-                    <Button
-                      block
-                      icon={<EditOutlined />}
-                      disabled={!canEditGeo}
-                      onClick={() => openBarangayEditor(record)}
-                    >
-                      Edit
-                    </Button>
-                    {canDeleteGeo ? (
-                      <Popconfirm title="Delete this barangay?" onConfirm={() => removeBarangay(record.barangay_id)}>
-                        <Button block icon={<DeleteOutlined />} danger>Delete</Button>
-                      </Popconfirm>
-                    ) : null}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="hidden md:block">
-            <Table
-              rowKey="barangay_id"
-              columns={barangayColumns}
-              dataSource={filteredBarangays}
-              loading={loading}
-              scroll={{ x: 720 }}
-            />
-          </div>
+              <div className="hidden md:block">
+                <Table
+                  rowKey="barangay_id"
+                  columns={barangayColumns}
+                  dataSource={filteredBarangays}
+                  scroll={{ x: 720 }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </main>
 
@@ -529,7 +543,9 @@ export default function BarangayGeoPage() {
           </Button>,
         ]}
       >
-        <Table rowKey="purok_id" columns={purokColumns} dataSource={puroks} loading={loading} />
+        {loadingPuroks || loading ? <LocationLoader compact label="Loading puroks" /> : (
+          <Table rowKey="purok_id" columns={purokColumns} dataSource={puroks} />
+        )}
       </Modal>
 
       <Modal
@@ -594,7 +610,9 @@ export default function BarangayGeoPage() {
           </Button>,
         ]}
       >
-        <Table rowKey="precinct_id" columns={precinctColumns} dataSource={precincts} loading={loading} />
+        {loadingPrecincts || loading ? <LocationLoader compact label="Loading precincts" /> : (
+          <Table rowKey="precinct_id" columns={precinctColumns} dataSource={precincts} />
+        )}
       </Modal>
 
       <Modal

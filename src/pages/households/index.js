@@ -1,11 +1,13 @@
 import Head from "next/head";
 import Router, { useRouter } from "next/router";
 import { useEffect, useId, useState } from "react";
-import { Alert, Avatar, Button, Empty, Modal, Pagination, Popover, Skeleton } from "antd";
+import { Alert, Avatar, Button, Empty, Modal, Pagination, Popover } from "antd";
 import { HomeOutlined, QrcodeOutlined, TeamOutlined } from "@ant-design/icons";
 import Cookies from "js-cookie";
 import QRCode from "react-qr-code";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
+import HouseholdResidence from "../../components/HouseholdResidence";
 import { Auth } from "../api/auth";
 import { getHouseholdDetails, getHouseholds } from "../api/recipients";
 import { extractApiErrorMessage } from "../../utils/api";
@@ -234,7 +236,7 @@ export default function HouseholdsPage() {
         <section aria-labelledby="household-heads-heading">
           <h2 className={styles.heading} id="household-heads-heading">Household heads</h2>
           {directory?.page !== page ? (
-            <div className={styles.state}><Skeleton active /></div>
+            <LocationLoader label="Loading households" />
           ) : directory.error ? (
             <Alert type="error" message={directory.error} showIcon />
           ) : directory.heads.length ? (
@@ -280,15 +282,25 @@ export default function HouseholdsPage() {
         onCancel={closeHousehold}
       >
         {!selected ? (
-          <Skeleton active />
+          <LocationLoader compact label="Loading household members" />
         ) : selected.error ? (
           <Alert type="error" message={selected.error} showIcon />
-        ) : members.length ? (
-          <ul className={styles.profileList} aria-label="Household member profiles" tabIndex={0}>
-            {members.map((member) => <MemberProfile key={member.recipient_id} member={member} />)}
-          </ul>
         ) : (
-          <Empty description="No household members found" />
+          <>
+            <HouseholdResidence
+              key={householdId}
+              household={selected.household}
+              redirectForSession={redirectForSession}
+              onSaved={(location) => setDetails((current) => current?.id === householdId
+                ? { ...current, household: { ...current.household, location } }
+                : current)}
+            />
+            {members.length ? (
+              <ul className={styles.profileList} aria-label="Household member profiles" tabIndex={0}>
+                {members.map((member) => <MemberProfile key={member.recipient_id} member={member} />)}
+              </ul>
+            ) : <Empty description="No household members found" />}
+          </>
         )}
       </Modal>
     </Layout>
