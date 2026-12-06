@@ -1,18 +1,18 @@
 import Head from "next/head";
 import Router, { useRouter } from "next/router";
-import { useEffect, useId, useState } from "react";
-import { Alert, Avatar, Button, Empty, Modal, Pagination, Popover } from "antd";
+import { useEffect, useState } from "react";
+import { Alert, Avatar, Button, Empty, Pagination, Popover } from "antd";
 import { HomeOutlined, QrcodeOutlined, TeamOutlined } from "@ant-design/icons";
 import Cookies from "js-cookie";
 import QRCode from "react-qr-code";
 import Layout from "../layouts";
 import LocationLoader from "../../components/LocationLoader";
-import HouseholdResidence from "../../components/HouseholdResidence";
+import HouseholdDetailsModal from "../../components/HouseholdDetailsModal";
 import { Auth } from "../api/auth";
-import { getHouseholdDetails, getHouseholds } from "../api/recipients";
+import { getHouseholds } from "../api/recipients";
 import { extractApiErrorMessage } from "../../utils/api";
 import { getHouseholdId, HOUSEHOLDS_PATH, householdLocation } from "../../utils/householdRoutes";
-import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperText, voterInitials } from "../../utils/voterDisplay";
+import { fullName, storedImageUrl, voterInitials } from "../../utils/voterDisplay";
 import styles from "../../styles/Households.module.css";
 
 const PAGE_SIZE = 20;
@@ -79,76 +79,12 @@ function HouseholdHead({ head, onSelect }) {
   );
 }
 
-function MemberProfile({ member }) {
-  const { profile } = member;
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const detailsId = useId();
-  const name = fullName(member);
-  const detailsLabel = detailsOpen ? "Hide full details" : "Show full details";
-  const fields = detailsOpen && profile && [
-    ["Voter ID", displayValue(toUpperText(member.voters_id_number), "Not assigned")],
-    ["Precinct", displayValue(toUpperText(profile.precinct_no), "Unassigned")],
-    ["Barangay", displayValue(profile.barangay_name, "Unassigned")],
-    ["Purok / Sitio", displayValue(profile.purok_name, "Unassigned")],
-    ["Date of birth", profile.birthdate ? fmtDate(profile.birthdate) : "Not recorded"],
-    ["Sex", displayValue(toProperText(profile.sex))],
-  ];
-
-  return (
-    <li className={member.is_head ? `${styles.profile} ${styles.headProfile}` : styles.profile}>
-      <div className={styles.profileSummary}>
-        <Avatar
-          className={styles.avatar}
-          shape="square"
-          size={120}
-          src={storedImageUrl(profile, "profile_picture") || undefined}
-          alt=""
-        >
-          {voterInitials(member)}
-        </Avatar>
-        <div>
-          <h3>{name}</h3>
-          <p className={member.is_head ? styles.headLabel : styles.relationship}>{member.relationship_to_head}</p>
-        </div>
-      </div>
-      {profile ? (
-        <>
-          <Button
-            size="small"
-            aria-label={detailsLabel + " for " + name}
-            aria-expanded={detailsOpen}
-            aria-controls={detailsId}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            {detailsLabel}
-          </Button>
-          <div id={detailsId} hidden={!detailsOpen}>
-            {fields && (
-              <dl className={styles.fields}>
-                {fields.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
-        </>
-      ) : (
-        <p className={styles.accessNote}>Profile outside your barangay access.</p>
-      )}
-    </li>
-  );
-}
-
 export default function HouseholdsPage() {
   const router = useRouter();
   const householdId = getHouseholdId(router.query.household);
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState(1);
   const [directory, setDirectory] = useState(null);
-  const [details, setDetails] = useState(null);
 
   useEffect(() => {
     if (!router.isReady || ready) return;
@@ -185,24 +121,6 @@ export default function HouseholdsPage() {
     return () => request.abort();
   }, [ready, page]);
 
-  useEffect(() => {
-    setDetails(null);
-    if (!ready || !householdId) return;
-    const request = new AbortController();
-    getHouseholdDetails(householdId, request.signal)
-      .then(({ data }) => {
-        if (!request.signal.aborted) setDetails({ id: householdId, household: data.data });
-      })
-      .catch((error) => {
-        if (request.signal.aborted || redirectForSession(error)) return;
-        setDetails({ id: householdId, error: extractApiErrorMessage(error, "Unable to load household members.") });
-      });
-    return () => request.abort();
-  }, [ready, householdId]);
-
-  const selected = details?.id === householdId ? details : null;
-  const members = selected?.household?.members || [];
-  const head = members.find((member) => member.is_head);
   const totals = [
     { label: "Total households", value: directory?.total, icon: <HomeOutlined /> },
     { label: "Voters in households", value: directory?.totalVoters, icon: <TeamOutlined /> },
@@ -262,47 +180,8 @@ export default function HouseholdsPage() {
         </section>
       </main>
 
-      <Modal
-        open={ready && Boolean(householdId)}
-        className={styles.membersModal}
-        title={
-          <>
-            <div className={styles.modalTitle}>Household members</div>
-            {members.length > 0 && (
-              <div className={styles.modalMeta}>
-                {head && <strong>{fullName(head)}</strong>}
-                <span>{members.length} {members.length === 1 ? "member" : "members"}</span>
-              </div>
-            )}
-          </>
-        }
-        width={1100}
-        centered
-        footer={null}
-        onCancel={closeHousehold}
-      >
-        {!selected ? (
-          <LocationLoader compact label="Loading household members" />
-        ) : selected.error ? (
-          <Alert type="error" message={selected.error} showIcon />
-        ) : (
-          <>
-            <HouseholdResidence
-              key={householdId}
-              household={selected.household}
-              redirectForSession={redirectForSession}
-              onSaved={(location) => setDetails((current) => current?.id === householdId
-                ? { ...current, household: { ...current.household, location } }
-                : current)}
-            />
-            {members.length ? (
-              <ul className={styles.profileList} aria-label="Household member profiles" tabIndex={0}>
-                {members.map((member) => <MemberProfile key={member.recipient_id} member={member} />)}
-              </ul>
-            ) : <Empty description="No household members found" />}
-          </>
-        )}
-      </Modal>
+      <HouseholdDetailsModal householdId={householdId} open={ready && Boolean(householdId)}
+        onClose={closeHousehold} onSessionError={redirectForSession} />
     </Layout>
   );
 }
