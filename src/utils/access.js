@@ -139,9 +139,7 @@ export function canAccessRoute(pathname = "") {
   return allowedRoles.includes(getUserRole());
 }
 
-export function filterMenuByAccess(menuItems = []) {
-  const role = getUserRole();
-
+export function filterMenuByAccess(menuItems = [], role = getUserRole()) {
   return menuItems.reduce((visibleItems, item) => {
     if (item?.hidden) return visibleItems;
 
@@ -155,7 +153,7 @@ export function filterMenuByAccess(menuItems = []) {
     if (item?.viewerOnly && role !== USER_ROLES.VIEWER) return visibleItems;
 
     if (Array.isArray(item?.children)) {
-      const children = filterMenuByAccess(item.children);
+      const children = filterMenuByAccess(item.children, role);
       if (children.length === 0) return visibleItems;
 
       visibleItems.push({

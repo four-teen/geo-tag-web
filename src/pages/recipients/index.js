@@ -1,6 +1,5 @@
 import Head from "next/head";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Router, { useRouter } from "next/router";
 import Button from "antd/lib/button";
@@ -26,6 +25,7 @@ import PlusOutlined from "@ant-design/icons/PlusOutlined";
 import QrcodeOutlined from "@ant-design/icons/QrcodeOutlined";
 import ReloadOutlined from "@ant-design/icons/ReloadOutlined";
 import SearchOutlined from "@ant-design/icons/SearchOutlined";
+import SettingOutlined from "@ant-design/icons/SettingOutlined";
 import TeamOutlined from "@ant-design/icons/TeamOutlined";
 import UpOutlined from "@ant-design/icons/UpOutlined";
 import UserAddOutlined from "@ant-design/icons/UserAddOutlined";
@@ -43,7 +43,6 @@ import { canDeleteActions, GEO_PERMISSIONS, hasAnyPermission } from "../../utils
 import { extractApiErrorMessage } from "../../utils/api";
 import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperText, voterInitials } from "../../utils/voterDisplay";
 import { logStaffAction } from "../../utils/activity";
-import { HOUSEHOLDS_PATH, householdLocation } from "../../utils/householdRoutes";
 import { fmtDateTime, formatCoordinate, formatLocationAccuracy, isActive, NONE_OPTION_VALUE, toAssignedLocationId, toFilterLocationId, voterMapUrl } from "../../utils/voterRegistry";
 import LocationLoader from "../../components/LocationLoader";
 
@@ -57,6 +56,15 @@ const VoterEditor = dynamic(() => import(/* webpackChunkName: "voter-editor" */ 
   loading: () => (
     <div className="route-loading route-loading--indicator">
       <LocationLoader inline label="Loading voter editor" />
+    </div>
+  ),
+});
+
+const HouseholdDetailsModal = dynamic(() => import("../../components/HouseholdDetailsModal"), {
+  ssr: false,
+  loading: () => (
+    <div className="route-loading route-loading--indicator">
+      <LocationLoader inline label="Opening household" />
     </div>
   ),
 });
@@ -149,6 +157,7 @@ export default function VotersPage() {
   const [householdErrors, setHouseholdErrors] = useState({});
   const [loadedHouseholds, setLoadedHouseholds] = useState({});
   const [loadingHouseholds, setLoadingHouseholds] = useState({});
+  const [householdPreview, setHouseholdPreview] = useState(null);
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
   const [householdVoter, setHouseholdVoter] = useState(null);
   const [householdMembers, setHouseholdMembers] = useState([]);
@@ -540,6 +549,13 @@ export default function VotersPage() {
     if (isOpening && !loadedHouseholds[record.recipient_id]) {
       await loadHousehold(record.recipient_id);
     }
+  };
+
+  const updateHouseholdResidence = (householdId, location) => {
+    setHouseholds((current) => Object.fromEntries(Object.entries(current).map(([recipientId, household]) => [
+      recipientId,
+      Number(household?.household_id) === Number(householdId) ? { ...household, location } : household,
+    ])));
   };
 
   const openHouseholdManager = async (record) => {
@@ -963,15 +979,28 @@ export default function VotersPage() {
                               </dl>
                               <section className="voter-household" aria-label={"Household for " + fullName(r)}>
                                 <div className="voter-household-heading">
-                                  <div><TeamOutlined /><strong>Household</strong></div>
-                                  {household?.can_view_location && (
-                                    <Link href={householdLocation(HOUSEHOLDS_PATH, household.household_id)}>Open household</Link>
+                                  <h3 className="voter-household-title"><TeamOutlined aria-hidden="true" /> Household</h3>
+                                  {(household?.can_view_location || canOpenHouseholdManager) && (
+                                    <div className="voter-household-actions" role="group" aria-label="Household actions">
+                                      {household?.can_view_location && (
+                                        <Button className="voter-household-action voter-household-action--primary"
+                                          icon={<HomeOutlined aria-hidden="true" />}
+                                          aria-haspopup="dialog"
+                                          onClick={() => setHouseholdPreview({ id: household.household_id, open: true })}>
+                                          Open household
+                                        </Button>
+                                      )}
+                                      {canOpenHouseholdManager && (
+                                        <Button
+                                          className={`voter-household-action${household?.can_view_location ? "" : " voter-household-action--primary"}`}
+                                          icon={household ? <SettingOutlined aria-hidden="true" /> : <UserAddOutlined aria-hidden="true" />}
+                                          onClick={() => openHouseholdManager(r)}
+                                        >
+                                          {household ? "Manage household" : "Create household"}
+                                        </Button>
+                                      )}
+                                    </div>
                                   )}
-                                  {canOpenHouseholdManager ? (
-                                    <Button size="small" icon={<UserAddOutlined />} onClick={() => openHouseholdManager(r)}>
-                                      {household ? "Manage household" : "Create household"}
-                                    </Button>
-                                  ) : null}
                                 </div>
                                 {householdLoading ? (
                                   <LocationLoader inline label="Loading household members" />
@@ -1138,6 +1167,17 @@ export default function VotersPage() {
           }}
         />
       ) : null}
+
+      {householdPreview && (
+        <HouseholdDetailsModal
+          householdId={householdPreview.id}
+          open={householdPreview.open}
+          onClose={() => setHouseholdPreview((current) => ({ ...current, open: false }))}
+          afterClose={() => setHouseholdPreview((current) => current?.open ? current : null)}
+          onSessionError={unauthorized}
+          onResidenceSaved={updateHouseholdResidence}
+        />
+      )}
 
       <Modal
         title={householdVoter && households[householdVoter.recipient_id]?.household_id ? "Manage household" : "Create household"}

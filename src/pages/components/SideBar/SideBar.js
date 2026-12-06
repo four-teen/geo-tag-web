@@ -1,10 +1,11 @@
-const SideBar = ({ menu }) => {
+import TopicMenu from "../TopicMenu";
+
+const SideBar = ({ menu = [], currentPath }) => {
+  if (!menu.length) return null;
+
   return (
     <aside className="sidebar">
-      <div className="sidebar-inner">
-        <div className="sidebar-menu">{menu}</div>
-        <div className="sidebar-fade" />
-      </div>
+      <TopicMenu menu={menu} currentPath={currentPath} sidebar />
     </aside>
   );
 };

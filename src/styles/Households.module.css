@@ -150,10 +150,16 @@
 }
 
 .membersModal :global(.ant-modal-content) {
+  display: flex;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
   padding: 0;
+  overflow: hidden;
 }
 
 .membersModal :global(.ant-modal-header) {
+  flex: none;
   margin: 0;
   padding: 0.85rem 3.25rem 0.85rem 1rem;
   border-bottom: 1px solid #dce4ec;
@@ -161,7 +167,10 @@
 }
 
 .membersModal :global(.ant-modal-body) {
+  min-height: 0;
   padding: 0.85rem 1rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modalTitle {
@@ -183,15 +192,13 @@
 
 .profileList {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
-  align-items: start;
+  grid-auto-rows: 1fr;
   gap: 0.6rem;
-  max-height: min(68vh, 680px);
-  max-height: min(68dvh, 680px);
-  overflow: auto;
 }
 
 .profile {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.7rem;
   min-width: 0;
   padding: 0.9rem;
@@ -213,12 +220,47 @@
   text-align: center;
 }
 
+.profileAction {
+  margin-top: auto;
+}
+
 .relationship,
 .headLabel,
 .accessNote {
   margin: 0.2rem 0 0;
   color: #52667d;
   font-size: 0.78rem;
+}
+
+.memberDetails {
+  margin-top: 0.85rem;
+  padding: 0.85rem;
+  border: 1px solid #dce4ec;
+  border-radius: 12px;
+  background: #f7f9fc;
+}
+
+.memberDetails:focus-visible {
+  outline: 2px solid #0b315d;
+  outline-offset: -2px;
+}
+
+.memberDetailsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+  margin-bottom: 0.6rem;
+}
+
+.memberDetailsHeader h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #0b315d;
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .headLabel {
@@ -266,6 +308,14 @@
 }
 
 @media (max-width: 440px) {
+  .profileList {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  }
+
+  .profile {
+    padding: 0.65rem;
+  }
+
   .summaryCard {
     grid-template-columns: minmax(0, 1fr);
   }
