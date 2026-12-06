@@ -11,7 +11,6 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Progress,
   Radio,
   Row,
   Select,
@@ -36,6 +35,8 @@ import {
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
+import LocationLoader from "../../components/LocationLoader";
+import { getTransferProgress } from "../../utils/loadJsonWithProgress";
 import { Auth } from "../api/auth";
 import { GetBarangays } from "../api/barangay";
 import {
@@ -97,8 +98,9 @@ export default function VoterImportsPage() {
   const [deleteForm] = Form.useForm();
   const canDelete = canDeleteActions();
   const [ready, setReady] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [committing, setCommitting] = useState(false);
   const [imports, setImports] = useState([]);
   const [barangays, setBarangays] = useState([]);
@@ -227,7 +229,12 @@ export default function VoterImportsPage() {
     }
     try {
       setUploading(true);
-      const response = await PreviewVoterImport(selectedFile, targetBarangayId);
+      setUploadProgress(null);
+      const response = await PreviewVoterImport(selectedFile, targetBarangayId, (event) => {
+        const progress = getTransferProgress(event, "Uploading voter document…");
+        setUploadProgress(progress.percent === 100 ? { status: "Preparing document preview…" } : progress);
+      });
+      setUploadProgress({ status: "Loading the parsed records…" });
       const payload = response?.data?.data || null;
       setDetail(payload);
       setSelectedFile(null);
@@ -251,7 +258,7 @@ export default function VoterImportsPage() {
       try {
         const progressResponse = await GetVoterImportCommitProgress(progressToken);
         const progressPayload = progressResponse?.data?.data;
-        if (progressPayload) setCommitProgress(progressPayload);
+        if (polling && progressPayload) setCommitProgress(progressPayload);
       } catch (error) {
         if (error?.response?.status === 401) unauthorized(error);
       } finally {
@@ -460,13 +467,20 @@ export default function VoterImportsPage() {
   const diagnostics = selectedImport?.diagnostics || {};
   const duplicateNumbers = Array.from(new Set(diagnostics.duplicate_source_numbers || []));
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <Layout>
+        <Head><title>Voter Imports</title></Head>
+        <main className="p-6"><LocationLoader label="Checking import access" /></main>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
       <Head><title>Voter Imports</title></Head>
 
-      <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Space role="main" direction="vertical" size="large" style={{ width: "100%" }}>
         <div>
           <Title level={2} style={{ marginBottom: 4 }}>Voter document imports</Title>
           <Text type="secondary">Upload one barangay masterlist. Close address names use existing puroks; all other source addresses become new puroks when committed.</Text>
@@ -504,28 +518,29 @@ export default function VoterImportsPage() {
                 <Button
                   type="primary"
                   icon={<ImportOutlined />}
-                  loading={uploading}
-                  disabled={!selectedFile}
+                  disabled={!selectedFile || uploading}
                   onClick={uploadPreview}
                   style={{ marginTop: 12 }}
                 >
                   Parse document and create preview
                 </Button>
+                {uploading && <LocationLoader inline label="Preparing document preview" progress={uploadProgress} />}
               </div>
             </Col>
           </Row>
         </Card>
 
-        <Card title="Import history" extra={<Button icon={<ReloadOutlined />} onClick={loadImports} loading={loading}>Refresh</Button>}>
-          <Table
-            rowKey="import_id"
-            loading={loading}
-            dataSource={imports}
-            columns={importColumns}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
-            scroll={{ x: 900 }}
-            locale={{ emptyText: <Empty description="No voter imports yet" /> }}
-          />
+        <Card title="Import history" extra={<Button icon={<ReloadOutlined />} onClick={loadImports} disabled={loading}>Refresh</Button>}>
+          {loading ? <LocationLoader label="Loading voter imports" /> : (
+            <Table
+              rowKey="import_id"
+              dataSource={imports}
+              columns={importColumns}
+              pagination={{ pageSize: 10, showSizeChanger: false }}
+              scroll={{ x: 900 }}
+              locale={{ emptyText: <Empty description="No voter imports yet" /> }}
+            />
+          )}
         </Card>
 
         {selectedImport && (
@@ -604,20 +619,21 @@ export default function VoterImportsPage() {
             </Card>
 
             <Card title="Parsed voter rows">
-              <Table
-                rowKey="import_row_id"
-                loading={rowLoading}
-                dataSource={rowData}
-                columns={rowColumns}
-                pagination={{
-                  current: rowPage,
-                  total: rowTotal,
-                  pageSize: 50,
-                  showSizeChanger: false,
-                  onChange: (page) => loadRows(selectedImport.import_id, page),
-                }}
-                scroll={{ x: 1100 }}
-              />
+              {rowLoading ? <LocationLoader compact label="Loading parsed voter rows" /> : (
+                <Table
+                  rowKey="import_row_id"
+                  dataSource={rowData}
+                  columns={rowColumns}
+                  pagination={{
+                    current: rowPage,
+                    total: rowTotal,
+                    pageSize: 50,
+                    showSizeChanger: false,
+                    onChange: (page) => loadRows(selectedImport.import_id, page),
+                  }}
+                  scroll={{ x: 1100 }}
+                />
+              )}
             </Card>
           </>
         )}
@@ -641,12 +657,14 @@ export default function VoterImportsPage() {
         />
         {(committing || commitComplete || commitProgress.status === "FAILED") && (
           <Card size="small" style={{ marginBottom: 16 }}>
-            <Progress
-              percent={Number(commitProgress.percentage || 0)}
-              status={commitProgress.status === "FAILED" ? "exception" : commitProgress.status === "COMPLETED" ? "success" : "active"}
-            />
+            {committing && !commitComplete ? (
+              <LocationLoader
+                compact
+                label="Committing voter records"
+                progress={{ percent: Number(commitProgress.percentage), status: commitProgress.message }}
+              />
+            ) : <Text strong role="status">{commitProgress.message}</Text>}
             <Space direction="vertical" size={0}>
-              <Text strong>{commitProgress.message}</Text>
               <Text type="secondary">
                 Processed {Number(commitProgress.processed_rows || 0).toLocaleString()} of {Number(commitProgress.total_rows || 0).toLocaleString()} records
               </Text>

@@ -1,19 +1,16 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  CompassOutlined,
-  DashboardOutlined,
-  EnvironmentOutlined,
-  FileTextOutlined,
-  HistoryOutlined,
-  HomeOutlined,
-  ImportOutlined,
-  LogoutOutlined,
-  ReadOutlined,
-  TagsOutlined,
-  TeamOutlined,
-  UserOutlined,
-} from "@ant-design/icons";
-import { Layout } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import CompassOutlined from "@ant-design/icons/CompassOutlined";
+import DashboardOutlined from "@ant-design/icons/DashboardOutlined";
+import EnvironmentOutlined from "@ant-design/icons/EnvironmentOutlined";
+import FileTextOutlined from "@ant-design/icons/FileTextOutlined";
+import HistoryOutlined from "@ant-design/icons/HistoryOutlined";
+import HomeOutlined from "@ant-design/icons/HomeOutlined";
+import ImportOutlined from "@ant-design/icons/ImportOutlined";
+import LogoutOutlined from "@ant-design/icons/LogoutOutlined";
+import ReadOutlined from "@ant-design/icons/ReadOutlined";
+import TagsOutlined from "@ant-design/icons/TagsOutlined";
+import TeamOutlined from "@ant-design/icons/TeamOutlined";
+import UserOutlined from "@ant-design/icons/UserOutlined";
 import NavBar from "../../components/NavBar/NavBar";
 import SideBar from "../../components/SideBar/SideBar";
 import TopicMenu from "../../components/TopicMenu";
@@ -30,7 +27,6 @@ const sharedRoles = [
 
 const baseMenu = [
   {
-    type: "group",
     key: "overview-group",
     label: "Overview",
     children: [
@@ -61,7 +57,6 @@ const baseMenu = [
     ],
   },
   {
-    type: "group",
     key: "operations-group",
     label: "Core operations",
     children: [
@@ -105,7 +100,6 @@ const baseMenu = [
     ],
   },
   {
-    type: "group",
     key: "reference-group",
     label: "Reference data",
     children: [
@@ -124,7 +118,6 @@ const baseMenu = [
     ],
   },
   {
-    type: "group",
     key: "administration-group",
     label: "Administration",
     children: [
@@ -143,7 +136,6 @@ const baseMenu = [
     ],
   },
   {
-    type: "group",
     key: "session-group",
     label: "Session",
     children: [
@@ -151,7 +143,6 @@ const baseMenu = [
         label: "Sign Out",
         key: "/logout",
         icon: <LogoutOutlined />,
-        danger: true,
       },
     ],
   },
@@ -174,11 +165,11 @@ const Main = ({ children }) => {
 
   return (
     <div className="App">
-      <NavBar menu={menu} title={navTitle} />
-      <Layout>
+      <NavBar menu={menu} menuReady={hydrated} title={navTitle} />
+      <div className="app-layout">
         <SideBar menu={menu} />
-        <Layout.Content className="content p-2">{children}</Layout.Content>
-      </Layout>
+        <div className="content p-2">{children}</div>
+      </div>
       <Footer />
     </div>
   );

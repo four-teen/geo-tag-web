@@ -36,21 +36,12 @@
   line-height: 1.2;
 }
 
-.panel,
-.loading {
+.panel {
   min-width: 0;
   border: 1px solid var(--registry-border);
   border-radius: 12px;
   background: #fff;
-}
-
-.panel {
   overflow: hidden;
-}
-
-.loading {
-  min-height: 24rem;
-  padding: 1rem;
 }
 
 .toolbar,
@@ -120,6 +111,11 @@
   font-size: 0.82rem;
 }
 
+.layerStatus a {
+  color: #0b315d;
+  text-decoration: underline;
+}
+
 .map {
   z-index: 0;
   height: clamp(22rem, 65vh, 44rem);
@@ -155,9 +151,28 @@
   color: #0b315d;
 }
 
+.popupMembers {
+  max-height: 9rem;
+  overflow-y: auto;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.legacyPin {
+  filter: grayscale(1);
+}
+
 .coordinates {
   color: #52667d;
   font-variant-numeric: tabular-nums;
+}
+
+.coordinateMismatch {
+  padding: 0.35rem 0.5rem;
+  border-radius: 5px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-weight: 600;
 }
 
 .placeLabel {

@@ -18,6 +18,8 @@ import { Button, Card, Empty, Input, Pagination, Select, Table, Tag } from 'antd
 import Cookies from 'js-cookie';
 import { toast } from 'react-toastify';
 import Layout from '../layouts';
+import LocationLoader from '../../components/LocationLoader';
+import { getTransferProgress } from '../../utils/loadJsonWithProgress';
 import { Auth } from '../api/auth';
 import { GetPurokVoterReport, GetVoterReport, GetVoterReportRecords } from '../api/reports';
 import { extractApiErrorMessage } from '../../utils/api';
@@ -44,9 +46,6 @@ const fileSafeName = (value) => String(value || 'barangay')
   .replace(/[^a-z0-9]+/gi, '-')
   .replace(/^-+|-+$/g, '')
   .toLocaleLowerCase() || 'barangay';
-const REPORT_PROGRESS_LIMIT = 94;
-const REPORT_PROGRESS_COMPLETE_DELAY = 220;
-const VIEW_PROGRESS_INTERVAL = 105;
 const ALL_BARANGAYS_VALUE = '__ALL_BARANGAYS__';
 const ALL_PUROKS_VALUE = '__ALL_PUROKS__';
 
@@ -54,8 +53,7 @@ export default function ReportsPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [viewLoading, setViewLoading] = useState(false);
-  const [loadingProgress, setLoadingProgress] = useState(5);
+  const [loadingProgress, setLoadingProgress] = useState(null);
   const [printing, setPrinting] = useState(false);
   const [printBarangayData, setPrintBarangayData] = useState(null);
   const [printingBarangayKey, setPrintingBarangayKey] = useState(null);
@@ -76,31 +74,11 @@ export default function ReportsPage() {
   const [purokLoading, setPurokLoading] = useState(false);
   const [purokPrintScope, setPurokPrintScope] = useState(null);
   const [exportingPuroks, setExportingPuroks] = useState(false);
-  const progressTimerRef = useRef(null);
-  const viewProgressTimerRef = useRef(null);
-  const viewCompletionTimerRef = useRef(null);
   const requestSequenceRef = useRef(0);
   const groupRequestSequenceRef = useRef({});
-  const viewSequenceRef = useRef(0);
+  const purokRequestSequenceRef = useRef(0);
+  const [purokProgress, setPurokProgress] = useState(null);
   const printTitleRef = useRef(null);
-
-  const clearProgressTimer = useCallback(() => {
-    if (progressTimerRef.current) {
-      window.clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
-  }, []);
-
-  const clearViewProgressTimers = useCallback(() => {
-    if (viewProgressTimerRef.current) {
-      window.clearInterval(viewProgressTimerRef.current);
-      viewProgressTimerRef.current = null;
-    }
-    if (viewCompletionTimerRef.current) {
-      window.clearTimeout(viewCompletionTimerRef.current);
-      viewCompletionTimerRef.current = null;
-    }
-  }, []);
 
   const unauthorized = useCallback((error) => {
     if (error?.response?.status === 401) {
@@ -113,21 +91,9 @@ export default function ReportsPage() {
 
   const loadReport = useCallback(async () => {
     const requestId = requestSequenceRef.current + 1;
-    let reportReady = false;
     requestSequenceRef.current = requestId;
-    viewSequenceRef.current += 1;
-    clearProgressTimer();
-    clearViewProgressTimers();
-    setViewLoading(false);
     setLoading(true);
-    setLoadingProgress(5);
-    progressTimerRef.current = window.setInterval(() => {
-      setLoadingProgress((current) => {
-        if (current >= REPORT_PROGRESS_LIMIT) return current;
-        const increment = current < 35 ? 7 : current < 68 ? 4 : current < 86 ? 2 : 1;
-        return Math.min(REPORT_PROGRESS_LIMIT, current + increment);
-      });
-    }, 320);
+    setLoadingProgress(null);
 
     try {
       const response = await GetVoterReport({
@@ -135,22 +101,15 @@ export default function ReportsPage() {
         status,
         search: debouncedSearch || undefined,
       }, {
-        onDownloadProgress: ({ loaded, total, progress }) => {
-          if (requestId !== requestSequenceRef.current) return;
-          const ratio = Number.isFinite(progress)
-            ? progress
-            : Number(total) > 0 ? Number(loaded) / Number(total) : null;
-          if (ratio === null) return;
-          setLoadingProgress((current) => Math.max(
-            current,
-            Math.min(96, Math.round(ratio * 96))
-          ));
+        onDownloadProgress: (event) => {
+          if (requestId === requestSequenceRef.current) {
+            setLoadingProgress(getTransferProgress(event, 'Receiving voter report…'));
+          }
         },
       });
       if (requestId !== requestSequenceRef.current) return;
       setReport(response?.data || null);
       setGroupData({});
-      reportReady = true;
     } catch (error) {
       if (requestId !== requestSequenceRef.current) return;
       setReport(null);
@@ -159,21 +118,16 @@ export default function ReportsPage() {
       }
     } finally {
       if (requestId === requestSequenceRef.current) {
-        clearProgressTimer();
-        if (reportReady) {
-          setLoadingProgress(100);
-          await new Promise((resolve) => window.setTimeout(resolve, REPORT_PROGRESS_COMPLETE_DELAY));
-          if (requestId === requestSequenceRef.current) setLoading(false);
-        } else {
-          setLoadingProgress(0);
-          setLoading(false);
-        }
+        setLoading(false);
       }
     }
-  }, [barangayId, clearProgressTimer, clearViewProgressTimers, debouncedSearch, status, unauthorized]);
+  }, [barangayId, debouncedSearch, status, unauthorized]);
 
   const loadPurokReport = useCallback(async () => {
+    const requestId = ++purokRequestSequenceRef.current;
+    setPurokProgress(null);
     if (!Number(barangayId)) {
+      setPurokLoading(false);
       setPurokReport(null);
       return;
     }
@@ -184,54 +138,30 @@ export default function ReportsPage() {
         barangay_id: Number(barangayId),
         purok_id: purokId,
         status,
+      }, {
+        onDownloadProgress: (event) => {
+          if (requestId === purokRequestSequenceRef.current) {
+            setPurokProgress(getTransferProgress(event, 'Receiving Purok report…'));
+          }
+        },
       });
+      if (requestId !== purokRequestSequenceRef.current) return;
       setPurokReport(response?.data || null);
     } catch (error) {
+      if (requestId !== purokRequestSequenceRef.current) return;
       setPurokReport(null);
       if (!unauthorized(error)) {
         toast.error(extractApiErrorMessage(error, 'Failed to generate the Purok voter report.'));
       }
     } finally {
-      setPurokLoading(false);
+      if (requestId === purokRequestSequenceRef.current) setPurokLoading(false);
     }
   }, [barangayId, purokId, status, unauthorized]);
 
-  const changeReportView = useCallback((nextView) => {
-    setView(nextView);
-    if (loading) return;
-
-    clearViewProgressTimers();
-    const transitionId = viewSequenceRef.current + 1;
-    let nextProgress = 8;
-    viewSequenceRef.current = transitionId;
-    setViewLoading(true);
-    setLoadingProgress(nextProgress);
-
-    viewProgressTimerRef.current = window.setInterval(() => {
-      if (transitionId !== viewSequenceRef.current) return;
-      nextProgress = nextProgress < 70
-        ? Math.min(70, nextProgress + 13)
-        : Math.min(96, nextProgress + 7);
-      setLoadingProgress(nextProgress);
-
-      if (nextProgress >= 96) {
-        window.clearInterval(viewProgressTimerRef.current);
-        viewProgressTimerRef.current = null;
-        setLoadingProgress(100);
-        viewCompletionTimerRef.current = window.setTimeout(() => {
-          if (transitionId === viewSequenceRef.current) setViewLoading(false);
-          viewCompletionTimerRef.current = null;
-        }, REPORT_PROGRESS_COMPLETE_DELAY);
-      }
-    }, VIEW_PROGRESS_INTERVAL);
-  }, [clearViewProgressTimers, loading]);
-
   useEffect(() => () => {
     requestSequenceRef.current += 1;
-    viewSequenceRef.current += 1;
-    clearProgressTimer();
-    clearViewProgressTimers();
-  }, [clearProgressTimer, clearViewProgressTimers]);
+    purokRequestSequenceRef.current += 1;
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -350,12 +280,12 @@ export default function ReportsPage() {
   }, [debouncedSearch, status, unauthorized]);
 
   useEffect(() => {
-    if (loading || viewLoading || printing || view !== 'consolidated') return;
+    if (loading || printing || view !== 'consolidated') return;
     displayedConsolidatedGroups.forEach((group) => {
       const key = reportGroupKey(group);
       if (!groupData[key]) loadGroupRecords(group);
     });
-  }, [displayedConsolidatedGroups, groupData, loadGroupRecords, loading, printing, view, viewLoading]);
+  }, [displayedConsolidatedGroups, groupData, loadGroupRecords, loading, printing, view]);
 
   const fetchAllBarangayRecords = useCallback(async (group) => {
     const allRecords = [];
@@ -494,14 +424,18 @@ export default function ReportsPage() {
   const loadingViewLabel = view === 'summary'
     ? 'per barangay report'
     : view === 'purok' ? 'Purok voter report' : 'consolidated report';
-  const isGroupLoading = view === 'consolidated' && !printing
-    && displayedConsolidatedGroups.some((group) => {
-      const state = groupData[reportGroupKey(group)];
-      return !state || state.loading;
-    });
+  const visibleGroupCount = displayedConsolidatedGroups.length;
+  const settledGroupCount = displayedConsolidatedGroups.filter((group) => {
+    const state = groupData[reportGroupKey(group)];
+    return state && !state.loading;
+  }).length;
+  const isGroupLoading = view === 'consolidated' && !printing && settledGroupCount < visibleGroupCount;
   const isPurokLoading = view === 'purok' && purokLoading;
-  const isReportLoading = loading || viewLoading || isGroupLoading || isPurokLoading;
-  const displayedProgress = isGroupLoading ? Math.min(96, loadingProgress) : loadingProgress;
+  const isReportLoading = loading || isGroupLoading || isPurokLoading;
+  const reportProgress = loading ? loadingProgress : isPurokLoading ? purokProgress : {
+    percent: visibleGroupCount ? Math.floor(settledGroupCount / visibleGroupCount * 100) : undefined,
+    status: 'Loading barangay records…',
+  };
   const printedBarangaySummary = printBarangayData
     ? summaries.find((row) => Number(row.barangay_id) === Number(printBarangayData.barangay_id))
     : null;
@@ -735,7 +669,7 @@ export default function ReportsPage() {
               type='button'
               className={view === 'summary' ? 'is-active' : ''}
               aria-pressed={view === 'summary'}
-              onClick={() => changeReportView('summary')}
+              onClick={() => setView('summary')}
             >
               <BarChartOutlined />
               <span>Per Barangay Summary</span>
@@ -744,7 +678,7 @@ export default function ReportsPage() {
               type='button'
               className={view === 'consolidated' ? 'is-active' : ''}
               aria-pressed={view === 'consolidated'}
-              onClick={() => changeReportView('consolidated')}
+              onClick={() => setView('consolidated')}
             >
               <TeamOutlined />
               <span>Consolidated Report</span>
@@ -753,7 +687,7 @@ export default function ReportsPage() {
               type='button'
               className={view === 'purok' ? 'is-active' : ''}
               aria-pressed={view === 'purok'}
-              onClick={() => changeReportView('purok')}
+              onClick={() => setView('purok')}
             >
               <EnvironmentOutlined />
               <span>Purok Voter Report</span>
@@ -869,36 +803,8 @@ export default function ReportsPage() {
         </section>
 
         {isReportLoading ? (
-          <div className='report-loading-overlay'>
-            <Card className='report-loading' role='status' aria-live='polite' aria-busy='true'>
-              <div className='report-progress-heading'>
-                <div className='report-progress-icon'><FileTextOutlined /></div>
-                <div className='report-progress-copy'>
-                  <p>{viewLoading ? 'Switching report view' : 'Generating report'}</p>
-                  <h2>Loading {loadingViewLabel}</h2>
-                  <span>
-                    {viewLoading
-                      ? `Preparing the ${loadingViewLabel} for display.`
-                      : `Collecting and organizing voter records for ${scopeLabel.toLocaleLowerCase()}.`}
-                  </span>
-                </div>
-                <strong className='report-progress-percentage'>{displayedProgress}%</strong>
-              </div>
-              <div
-                className='report-progress-track'
-                role='progressbar'
-                aria-label={`Loading ${loadingViewLabel}`}
-                aria-valuemin='0'
-                aria-valuemax='100'
-                aria-valuenow={displayedProgress}
-              >
-                <div className='report-progress-fill' style={{ width: `${displayedProgress}%` }} />
-              </div>
-              <div className='report-progress-meta'>
-                <span>{displayedProgress === 100 ? 'Report is ready.' : 'Please keep this page open while the report is prepared.'}</span>
-                <span>{displayedProgress === 100 ? 'Complete' : 'In progress'}</span>
-              </div>
-            </Card>
+          <div className='report-loading-section'>
+            <LocationLoader label={`Loading ${loadingViewLabel}`} progress={reportProgress} />
           </div>
         ) : view === 'purok' ? (
           !Number(barangayId) ? (
@@ -1086,7 +992,6 @@ export default function ReportsPage() {
                       rowKey='recipient_id'
                       columns={detailColumns}
                       dataSource={groupRecords}
-                      loading={state.loading}
                       pagination={printing ? false : {
                         current: Number(pagination.current_page || 1),
                         pageSize: Number(pagination.per_page || 10),

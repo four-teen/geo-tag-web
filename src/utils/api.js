@@ -10,6 +10,12 @@ export function buildApiUrl(path = "") {
   return `${base}${normalizedPath}`;
 }
 
+export function canUseLocalApiProxy(apiUrl) {
+  return typeof window !== "undefined"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+    && /^https?:\/\//i.test(apiUrl);
+}
+
 export function extractApiErrorMessage(error, fallback = "Request failed.") {
   const status = error?.response?.status;
   const payloadMessage = error?.response?.data?.message;

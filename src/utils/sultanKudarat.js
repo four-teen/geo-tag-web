@@ -50,3 +50,21 @@ export function createBoundaryFilter(geometry) {
 }
 
 export const isInSultanKudarat = createBoundaryFilter(boundaries.province.geometry);
+
+export function createBarangayLookup(features) {
+  const barangays = features.map(({ geometry, properties }) => ({
+    name: properties.name,
+    contains: createBoundaryFilter(geometry),
+  }));
+
+  return (latitude, longitude) => barangays
+    .filter(({ contains }) => contains(latitude, longitude))
+    .map(({ name }) => name);
+}
+
+export function normalizeBarangayName(name) {
+  return String(name ?? "").trim().toLowerCase()
+    .replace(/^barangay\s+/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    .replace(/\bi{1,3}$/, (number) => String(number.length));
+}

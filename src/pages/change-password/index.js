@@ -9,6 +9,7 @@ import { changePassword } from "../api/login";
 import { clearSessionCookies } from "../../utils/access";
 import { extractApiErrorMessage } from "../../utils/api";
 import { getHouseholdId, getPostSignInLocation, householdLocation } from "../../utils/householdRoutes";
+import LocationLoader from "../../components/LocationLoader";
 
 export default function ChangePassword() {
   const router = useRouter();
@@ -61,8 +62,6 @@ export default function ChangePassword() {
     await router.replace({ pathname: "/" });
   };
 
-  if (checkingSession) return null;
-
   return (
     <>
       <Head>
@@ -71,99 +70,101 @@ export default function ChangePassword() {
 
       <div className="login-page">
         <main className="login-panel" style={{ gridColumn: "1 / -1" }}>
-          <section className="login-card" aria-labelledby="change-password-heading">
-            <h1 id="change-password-heading" className="login-title">
-              Change Your Password
-            </h1>
-            <p className="login-subtitle">
-              You must set a new password before continuing.
-            </p>
+          {checkingSession ? <LocationLoader compact label="Checking your session" /> : (
+            <section className="login-card" aria-labelledby="change-password-heading">
+              <h1 id="change-password-heading" className="login-title">
+                Change Your Password
+              </h1>
+              <p className="login-subtitle">
+                You must set a new password before continuing.
+              </p>
 
-            <Form className="login-form" layout="vertical" onFinish={onFinish}>
-              <Form.Item
-                label="Current Password"
-                name="current_password"
-                rules={[{ required: true, message: "Enter your current password." }]}
-              >
-                <Input.Password
+              <Form className="login-form" layout="vertical" onFinish={onFinish}>
+                <Form.Item
+                  label="Current Password"
+                  name="current_password"
+                  rules={[{ required: true, message: "Enter your current password." }]}
+                >
+                  <Input.Password
+                    size="large"
+                    autoComplete="current-password"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label="New Password"
+                  name="password"
+                  dependencies={["current_password"]}
+                  rules={[
+                    { required: true, message: "Enter your new password." },
+                    { min: 6, message: "Password must be at least 6 characters." },
+                    ({ getFieldValue }) => ({
+                      validator(_, value) {
+                        if (!value || value !== getFieldValue("current_password")) {
+                          return Promise.resolve();
+                        }
+                        return Promise.reject(
+                          new Error("New password must differ from the current password.")
+                        );
+                      },
+                    }),
+                  ]}
+                >
+                  <Input.Password
+                    size="large"
+                    autoComplete="new-password"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label="Confirm New Password"
+                  name="password_confirmation"
+                  dependencies={["password"]}
+                  rules={[
+                    { required: true, message: "Confirm your new password." },
+                    ({ getFieldValue }) => ({
+                      validator(_, value) {
+                        if (!value || getFieldValue("password") === value) {
+                          return Promise.resolve();
+                        }
+                        return Promise.reject(new Error("Passwords do not match."));
+                      },
+                    }),
+                  ]}
+                >
+                  <Input.Password
+                    size="large"
+                    autoComplete="new-password"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Button
+                  type="primary"
                   size="large"
-                  autoComplete="current-password"
+                  className="login-submit"
+                  htmlType="submit"
                   disabled={submitting}
-                />
-              </Form.Item>
+                  block
+                >
+                  Change Password
+                </Button>
+                {submitting && <LocationLoader inline label="Changing your password" />}
 
-              <Form.Item
-                label="New Password"
-                name="password"
-                dependencies={["current_password"]}
-                rules={[
-                  { required: true, message: "Enter your new password." },
-                  { min: 6, message: "Password must be at least 6 characters." },
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      if (!value || value !== getFieldValue("current_password")) {
-                        return Promise.resolve();
-                      }
-                      return Promise.reject(
-                        new Error("New password must differ from the current password.")
-                      );
-                    },
-                  }),
-                ]}
-              >
-                <Input.Password
+                <Button
+                  type="text"
                   size="large"
-                  autoComplete="new-password"
+                  onClick={signOut}
                   disabled={submitting}
-                />
-              </Form.Item>
-
-              <Form.Item
-                label="Confirm New Password"
-                name="password_confirmation"
-                dependencies={["password"]}
-                rules={[
-                  { required: true, message: "Confirm your new password." },
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      if (!value || getFieldValue("password") === value) {
-                        return Promise.resolve();
-                      }
-                      return Promise.reject(new Error("Passwords do not match."));
-                    },
-                  }),
-                ]}
-              >
-                <Input.Password
-                  size="large"
-                  autoComplete="new-password"
-                  disabled={submitting}
-                />
-              </Form.Item>
-
-              <Button
-                type="primary"
-                size="large"
-                className="login-submit"
-                htmlType="submit"
-                loading={submitting}
-                disabled={submitting}
-                block
-              >
-                Change Password
-              </Button>
-
-              <Button
-                type="text"
-                size="large"
-                onClick={signOut}
-                disabled={submitting}
-                block
-              >
-                Sign Out
-              </Button>
-            </Form>
-          </section>
+                  block
+                >
+                  Sign Out
+                </Button>
+              </Form>
+            </section>
+          )}
         </main>
       </div>
     </>

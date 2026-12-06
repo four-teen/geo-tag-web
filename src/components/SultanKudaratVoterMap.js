@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AimOutlined } from "@ant-design/icons";
-import { Button } from "antd";
+import AimOutlined from "@ant-design/icons/AimOutlined";
+import Button from "antd/lib/button";
 import L from "leaflet";
 import "leaflet.markercluster";
 import pinImage from "leaflet/dist/images/marker-icon.png";
 import pinRetinaImage from "leaflet/dist/images/marker-icon-2x.png";
 import boundaries from "../data/sultan-kudarat-boundaries.json";
-import { createBoundaryFilter, isInSultanKudarat } from "../utils/sultanKudarat";
+import { createBarangayLookup, createBoundaryFilter, isInSultanKudarat, normalizeBarangayName } from "../utils/sultanKudarat";
+import { coordinateValue, formatLocationAccuracy } from "../utils/voterRegistry";
 import { loadSultanKudaratRoads, SULTAN_KUDARAT_ROAD_SOURCE } from "../utils/sultanKudaratRoads";
 import { fullName } from "../utils/voterDisplay";
+import { HOUSEHOLDS_PATH } from "../utils/householdRoutes";
 import styles from "../styles/VoterMap.module.css";
+import LocationLoader from "./LocationLoader";
 
 const VIEW_PADDING = [24, 24];
 const MARKERS_PER_FRAME = 600;
@@ -80,23 +83,65 @@ function roadStyle({ properties }) {
   return { color: mainRoad ? "#855e3c" : "#5b6569", weight: mainRoad ? 2 : 1, opacity: 0.75 };
 }
 
-function voterPopup(voter, name) {
+function residencePopup(point, name, mappedBarangays) {
   const popup = document.createElement("div");
   popup.className = styles.popup;
 
   const heading = document.createElement("strong");
   heading.textContent = name;
-  const barangay = document.createElement("span");
-  barangay.textContent = voter.barangay_name || "Barangay unassigned";
+  popup.append(heading);
+
+  const members = point.members || [point];
+  if (point.kind === "household") {
+    popup.append(textLabel(`${members.length} ${members.length === 1 ? "voter" : "voters"} in your scope`));
+    const list = document.createElement("ul");
+    list.className = styles.popupMembers;
+    for (const member of members) {
+      const item = document.createElement("li");
+      item.textContent = [fullName(member), member.barangay_name, member.purok_name].filter(Boolean).join(" · ");
+      list.append(item);
+    }
+    popup.append(textLabel("Members and registered locations"), list);
+    const link = document.createElement("a");
+    link.href = `${HOUSEHOLDS_PATH}/?household=${point.household_id}`;
+    link.textContent = "Open household";
+    popup.append(link);
+  } else {
+    popup.append(
+      textLabel("Earlier voter location · no household assigned"),
+      textLabel(`Registered barangay: ${point.barangay_name || "Unassigned"}`),
+      textLabel(`Registered purok: ${point.purok_name || "Unassigned"}`),
+    );
+  }
+
   const coordinates = document.createElement("span");
   coordinates.className = styles.coordinates;
-  coordinates.textContent = voter.latitude.toFixed(7) + ", " + voter.longitude.toFixed(7);
-  popup.append(heading, barangay, coordinates);
+  coordinates.textContent = `Latitude ${point.latitude.toFixed(7)} · Longitude ${point.longitude.toFixed(7)}`;
+  popup.append(coordinates);
+
+  const accuracy = formatLocationAccuracy(point.location_accuracy_meters);
+  if (accuracy) popup.append(textLabel(`GPS accuracy ${accuracy}`));
+
+  if (mappedBarangays) {
+    popup.append(textLabel(`Mapped barangay at GPS point: ${mappedBarangays.join(" / ") || "Outside mapped boundaries"}`));
+    const mappedNames = new Set(mappedBarangays.map(normalizeBarangayName));
+    const mismatch = members.some(({ barangay_name }) => {
+      const registered = normalizeBarangayName(barangay_name);
+      return registered && !mappedNames.has(registered);
+    });
+    if (mappedNames.size && mismatch) {
+      const note = textLabel("The GPS point and one or more registered barangays differ. Review the residence point and the registration details.");
+      note.className = styles.coordinateMismatch;
+      popup.append(note);
+    }
+  } else {
+    popup.append(textLabel("Select a municipality with barangay boundaries to compare the GPS point."));
+  }
 
   return popup;
 }
 
-export default function SultanKudaratVoterMap({ voters, total }) {
+export default function SultanKudaratVoterMap({ locations, counts }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const [locality, setLocality] = useState("");
@@ -108,17 +153,23 @@ export default function SultanKudaratVoterMap({ voters, total }) {
   const selectedLocality = boundaries.localities.features.find(({ properties }) => properties.psgc === locality);
   const selectedGeometry = barangayData?.geometry ?? selectedLocality?.geometry;
   const areaName = selectedLocality?.properties.name ?? "Sultan Kudarat";
+  const findBarangays = useMemo(() => (
+    barangayData ? createBarangayLookup(barangayData.features) : null
+  ), [barangayData]);
 
-  const coordinateVoters = useMemo(() => voters.map((voter) => ({
-    ...voter, latitude: Number(voter.latitude), longitude: Number(voter.longitude),
-  })), [voters]);
-  const provinceVoters = useMemo(() => coordinateVoters.filter(({ latitude, longitude }) =>
-    isInSultanKudarat(latitude, longitude)), [coordinateVoters]);
-  const visibleVoters = useMemo(() => {
-    if (!selectedGeometry) return provinceVoters;
+  const coordinateLocations = useMemo(() => locations.map((point) => ({
+    ...point, latitude: coordinateValue(point.latitude), longitude: coordinateValue(point.longitude),
+  })).filter(({ latitude, longitude }) => latitude !== null && Math.abs(latitude) <= 90 &&
+    longitude !== null && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0)), [locations]);
+  const provinceLocations = useMemo(() => coordinateLocations.filter(({ latitude, longitude }) =>
+    isInSultanKudarat(latitude, longitude)), [coordinateLocations]);
+  const visibleLocations = useMemo(() => {
+    if (!selectedGeometry) return provinceLocations;
     const contains = createBoundaryFilter(selectedGeometry);
-    return coordinateVoters.filter(({ latitude, longitude }) => contains(latitude, longitude));
-  }, [coordinateVoters, provinceVoters, selectedGeometry]);
+    return coordinateLocations.filter(({ latitude, longitude }) => contains(latitude, longitude));
+  }, [coordinateLocations, provinceLocations, selectedGeometry]);
+  const visibleHouseholds = visibleLocations.filter(({ kind }) => kind === "household").length;
+  const visibleVoterCount = visibleLocations.reduce((sum, point) => sum + (point.members?.length ?? 1), 0);
 
   useEffect(() => {
     const map = L.map(containerRef.current, {
@@ -145,7 +196,7 @@ export default function SultanKudaratVoterMap({ voters, total }) {
         const count = cluster.getChildCount();
         const label = document.createElement("span");
         label.textContent = count.toLocaleString();
-        label.setAttribute("aria-label", count.toLocaleString() + " voter locations");
+        label.setAttribute("aria-label", count.toLocaleString() + " residence pins");
         return L.divIcon({ className: styles.cluster, html: label, iconSize: [46, 46] });
       },
     }).addTo(map);
@@ -153,10 +204,12 @@ export default function SultanKudaratVoterMap({ voters, total }) {
       map, areaLayer, roadLayer, roadRenderer, clusterLayer, bounds: null,
     };
 
-    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-    observer.observe(containerRef.current);
+    const observer = typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => map.invalidateSize({ pan: false }))
+      : null;
+    observer?.observe(containerRef.current);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       mapRef.current = null;
       map.remove();
     };
@@ -230,25 +283,38 @@ export default function SultanKudaratVoterMap({ voters, total }) {
 
   useEffect(() => {
     const { clusterLayer } = mapRef.current;
-    const icon = L.icon({
+    const iconOptions = {
       iconUrl: pinImage.src,
       iconRetinaUrl: pinRetinaImage.src,
       iconSize: [25, 41],
       iconAnchor: [12, 41],
       popupAnchor: [1, -34],
-    });
+    };
+    const householdIcon = L.icon(iconOptions);
+    const legacyIcon = L.icon({ ...iconOptions, className: styles.legacyPin });
     let cursor = 0;
     let frame;
 
     function addMarkers() {
-      const batch = visibleVoters.slice(cursor, cursor + MARKERS_PER_FRAME);
-      clusterLayer.addLayers(batch.map((voter) => {
-        const name = fullName(voter);
-        return L.marker([voter.latitude, voter.longitude], { icon, title: name, alt: name })
-          .bindPopup(() => voterPopup(voter, name));
+      const batch = visibleLocations.slice(cursor, cursor + MARKERS_PER_FRAME);
+      clusterLayer.addLayers(batch.map((point) => {
+        const household = point.kind === "household";
+        const head = point.members?.find((member) => member.is_head);
+        const name = household ? (head ? `${fullName(head)} household` : `Household #${point.household_id}`) : fullName(point);
+        const registeredPuroks = new Set((point.members || [point]).map((member) => member.purok_name));
+        const purok = registeredPuroks.size === 1 ? registeredPuroks.values().next().value : null;
+        const alt = purok ? `${name} · Registered ${purok}` : name;
+        const marker = L.marker([point.latitude, point.longitude], { icon: household ? householdIcon : legacyIcon, alt })
+          .bindPopup(() => residencePopup(point, name, findBarangays?.(point.latitude, point.longitude)));
+        if (purok) {
+          marker.bindTooltip(() => textLabel(`Registered ${purok}`), {
+            className: styles.placeLabel, direction: "top", offset: [0, -36],
+          });
+        }
+        return marker;
       }));
       cursor += batch.length;
-      if (cursor < visibleVoters.length) frame = requestAnimationFrame(addMarkers);
+      if (cursor < visibleLocations.length) frame = requestAnimationFrame(addMarkers);
     }
 
     addMarkers();
@@ -256,9 +322,9 @@ export default function SultanKudaratVoterMap({ voters, total }) {
       cancelAnimationFrame(frame);
       clusterLayer.clearLayers();
     };
-  }, [visibleVoters]);
+  }, [visibleLocations, findBarangays]);
 
-  const outsideProvince = voters.length - provinceVoters.length;
+  const outsideProvince = coordinateLocations.length - provinceLocations.length;
   const { attribution, year, sourceUrl, license, licenseUrl } = barangayData?.source ?? boundaries.source;
 
   function resetView() {
@@ -274,18 +340,22 @@ export default function SultanKudaratVoterMap({ voters, total }) {
     <>
       <dl className={styles.metrics}>
         <div>
-          <dt>Tagged in {areaName}</dt>
-          <dd>{visibleVoters.length.toLocaleString()}</dd>
+          <dt>Household pins in {areaName}</dt>
+          <dd>{visibleHouseholds.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Voters represented</dt>
+          <dd>{visibleVoterCount.toLocaleString()}</dd>
         </div>
         {!selectedLocality && (
           <>
             <div>
-              <dt>Missing coordinates</dt>
-              <dd>{Math.max(0, total - voters.length).toLocaleString()}</dd>
+              <dt>Voters without a residence pin</dt>
+              <dd>{Math.max(0, counts.total - counts.voters_with_location).toLocaleString()}</dd>
             </div>
             {outsideProvince > 0 && (
               <div>
-                <dt>Outside Sultan Kudarat</dt>
+                <dt>Pins outside Sultan Kudarat</dt>
                 <dd>{outsideProvince.toLocaleString()}</dd>
               </div>
             )}
@@ -314,13 +384,16 @@ export default function SultanKudaratVoterMap({ voters, total }) {
         </div>
 
         {locality && !barangayData && (
-          <div className={styles.layerStatus} role="status">
-            {barangays?.error ? "Barangay boundaries are unavailable." : "Loading barangay boundaries…"}
-          </div>
+          barangays?.error ? <div className={styles.layerStatus} role="status">Barangay boundaries are unavailable.</div>
+            : <LocationLoader inline label="Loading barangay boundaries" />
         )}
         {showRoads && !roadData && (
+          roads?.error ? <div className={styles.layerStatus} role="status">Roads are unavailable.</div>
+            : <LocationLoader inline label="Loading roads" />
+        )}
+        {!selectedLocality && counts.voters_with_location === 0 && (
           <div className={styles.layerStatus} role="status">
-            {roads?.error ? "Roads are unavailable." : "Loading roads…"}
+            No residence pins yet. Open <a href={HOUSEHOLDS_PATH + "/"}>Households</a> to view or record a residence location.
           </div>
         )}
 
@@ -328,7 +401,10 @@ export default function SultanKudaratVoterMap({ voters, total }) {
 
         <div className={styles.caption}>
           <span className={styles.legend}>
-            <span aria-hidden="true" style={{ backgroundImage: `url("${pinImage.src}")` }} />Saved voter location
+            <span aria-hidden="true" style={{ backgroundImage: `url("${pinImage.src}")` }} />Household residence
+          </span>
+          <span className={styles.legend}>
+            <span aria-hidden="true" className={styles.legacyPin} style={{ backgroundImage: `url("${pinImage.src}")` }} />Earlier voter location
           </span>
           <span>
             <a href={sourceUrl}>{attribution}</a>{year && ` · ${year} boundaries`} · <a href={licenseUrl}>{license}</a>

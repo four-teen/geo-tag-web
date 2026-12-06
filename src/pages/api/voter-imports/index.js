@@ -13,13 +13,14 @@ export function GetVoterImports(params = {}) {
   return axios.get(buildApiUrl("/bow/voter-imports"), { headers: authHeaders(), params });
 }
 
-export function PreviewVoterImport(file, targetBarangayId) {
+export function PreviewVoterImport(file, targetBarangayId, onUploadProgress) {
   const formData = new FormData();
   formData.append("file", file);
   if (targetBarangayId) formData.append("target_barangay_id", targetBarangayId);
 
   return axios.post(buildApiUrl("/bow/voter-imports/preview"), formData, {
     headers: authHeaders({ "Content-Type": "multipart/form-data" }),
+    onUploadProgress,
   });
 }
 
