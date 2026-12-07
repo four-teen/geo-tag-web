@@ -5,9 +5,11 @@ import DashboardOutlined from "@ant-design/icons/DashboardOutlined";
 import EnvironmentOutlined from "@ant-design/icons/EnvironmentOutlined";
 import FileTextOutlined from "@ant-design/icons/FileTextOutlined";
 import HistoryOutlined from "@ant-design/icons/HistoryOutlined";
+import HeartOutlined from "@ant-design/icons/HeartOutlined";
 import HomeOutlined from "@ant-design/icons/HomeOutlined";
 import ImportOutlined from "@ant-design/icons/ImportOutlined";
 import LogoutOutlined from "@ant-design/icons/LogoutOutlined";
+import QrcodeOutlined from "@ant-design/icons/QrcodeOutlined";
 import ReadOutlined from "@ant-design/icons/ReadOutlined";
 import TagsOutlined from "@ant-design/icons/TagsOutlined";
 import TeamOutlined from "@ant-design/icons/TeamOutlined";
@@ -86,6 +88,12 @@ const baseMenu = [
         allowedRoles: sharedRoles,
       },
       {
+        label: "QR Reader",
+        key: "/qr-reader",
+        icon: <QrcodeOutlined />,
+        allowedRoles: sharedRoles,
+      },
+      {
         label: 'Reports',
         key: '/reports',
         icon: <FileTextOutlined />,
@@ -120,6 +128,12 @@ const baseMenu = [
         label: "Religions",
         key: "/religions",
         icon: <ReadOutlined />,
+        allowedRoles: sharedRoles,
+      },
+      {
+        label: "Assistance",
+        key: "/assistance",
+        icon: <HeartOutlined />,
         allowedRoles: sharedRoles,
       },
     ],

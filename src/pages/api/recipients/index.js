@@ -80,6 +80,17 @@ export async function getHouseholds(params = {}, signal) {
   });
 }
 
+export async function getHouseholdQrLabels(ids, signal) {
+  const labels = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const { data } = await axios.post(buildApiUrl("/bow/households/qr-labels"), {
+      household_ids: ids.slice(offset, offset + 100),
+    }, { headers: authHeaders(), signal });
+    labels.push(...data.data);
+  }
+  return labels;
+}
+
 export async function getHouseholdDetails(id, signal) {
   return axios.get(buildApiUrl("/bow/households/" + id), {
     headers: authHeaders(),
