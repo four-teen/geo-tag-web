@@ -63,10 +63,12 @@ const displayPageName = (record) => {
   if (providedName && !providedName.startsWith("/")) return providedName;
 
   const path = String(record.request_path || "").toLowerCase();
+  if (path.includes("qr-reader")) return "QR Reader";
   if (path.includes("voter") || path.includes("recipient")) return "Voter Masterlist";
   if (path.includes("barangay") || path.includes("purok") || path.includes("precinct")) return "Locations & Precincts";
   if (path.includes("tribe")) return "Tribes";
   if (path.includes("religion")) return "Religions";
+  if (path.includes("assistance")) return "Assistance";
   if (path.includes("login")) return "Login";
   return "Staff workspace";
 };

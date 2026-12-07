@@ -65,10 +65,32 @@
 }
 
 .heading {
-  margin: 0 0 0.75rem;
+  margin: 0;
   color: var(--registry-navy);
   font-size: 1rem;
   font-weight: 700;
+}
+
+.directoryHeader,
+.printControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.directoryHeader {
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.printSelection {
+  color: #52667d;
+  font-size: 0.8rem;
+}
+
+.printError {
+  margin-bottom: 0.75rem;
 }
 
 .headList,

@@ -1,17 +1,18 @@
 import Head from "next/head";
 import Router, { useRouter } from "next/router";
-import { useEffect, useState } from "react";
-import { Alert, Avatar, Button, Empty, Pagination, Popover } from "antd";
-import { HomeOutlined, QrcodeOutlined, TeamOutlined } from "@ant-design/icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Avatar, Button, Checkbox, Empty, Pagination, Popover } from "antd";
+import { HomeOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from "@ant-design/icons";
 import Cookies from "js-cookie";
 import QRCode from "react-qr-code";
 import Layout from "../layouts";
 import LocationLoader from "../../components/LocationLoader";
 import HouseholdDetailsModal from "../../components/HouseholdDetailsModal";
+import HouseholdQrPrint from "../../components/HouseholdQrPrint";
 import { Auth } from "../api/auth";
-import { getHouseholds } from "../api/recipients";
+import { getHouseholdQrLabels, getHouseholds } from "../api/recipients";
 import { extractApiErrorMessage } from "../../utils/api";
-import { getHouseholdId, HOUSEHOLDS_PATH, householdLocation } from "../../utils/householdRoutes";
+import { getHouseholdId, HOUSEHOLDS_PATH, householdLocation, householdQrUrl } from "../../utils/householdRoutes";
 import { fullName, storedImageUrl, voterInitials } from "../../utils/voterDisplay";
 import styles from "../../styles/Households.module.css";
 
@@ -37,23 +38,23 @@ function redirectForSession(error) {
 }
 
 function HouseholdQr({ householdId, headName }) {
-  const url = new URL(HOUSEHOLDS_PATH + "/", window.location.origin);
-  url.searchParams.set("household", String(householdId));
-
   return (
     <div className={styles.qr}>
-      <QRCode value={url.href} size={144} level="M" role="img" title={"Household QR code for " + headName} />
+      <QRCode value={householdQrUrl(householdId, window.location.origin)} size={144} level="M"
+        role="img" title={"Household QR code for " + headName} />
       <span>Scan to view members</span>
     </div>
   );
 }
 
-function HouseholdHead({ head, onSelect }) {
+function HouseholdHead({ head, onSelect, selectedForPrint, onTogglePrint, printing }) {
   const name = fullName(head);
 
   return (
     <li className={styles.head}>
       <div className={styles.identity}>
+        <Checkbox checked={selectedForPrint} disabled={printing} aria-label={"Select " + name + " for printing"}
+          onChange={(event) => onTogglePrint([head.household_id], event.target.checked)} />
         <Avatar className={styles.avatar} size={44} src={storedImageUrl(head, "profile_picture") || undefined}>
           {voterInitials(head)}
         </Avatar>
@@ -85,6 +86,48 @@ export default function HouseholdsPage() {
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState(1);
   const [directory, setDirectory] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [printLoading, setPrintLoading] = useState(false);
+  const [printRecords, setPrintRecords] = useState(null);
+  const [printError, setPrintError] = useState("");
+  const printRequest = useRef(null);
+  useEffect(() => () => printRequest.current?.abort(), []);
+
+  const pageIds = directory?.page === page ? directory.heads.map((head) => head.household_id) : [];
+  const selectedOnPage = pageIds.filter((id) => selected.has(id)).length;
+  const printing = printLoading || Boolean(printRecords);
+  const togglePrint = (ids, checked) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
+  const finishPrint = useCallback((message) => {
+    setPrintRecords(null);
+    if (message) setPrintError(message);
+  }, []);
+  const preparePrint = async () => {
+    if (printRequest.current || printing || !selected.size) return;
+    const request = new AbortController();
+    printRequest.current = request;
+    setPrintLoading(true);
+    setPrintError("");
+    try {
+      const labels = await getHouseholdQrLabels([...selected], request.signal);
+      if (!request.signal.aborted) setPrintRecords(labels);
+    } catch (error) {
+      if (!request.signal.aborted && !redirectForSession(error)) {
+        setPrintError(extractApiErrorMessage(error, "Unable to prepare household QR sheets."));
+      }
+    } finally {
+      printRequest.current = null;
+      if (!request.signal.aborted) setPrintLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!router.isReady || ready) return;
@@ -152,7 +195,22 @@ export default function HouseholdsPage() {
         </header>
 
         <section aria-labelledby="household-heads-heading">
-          <h2 className={styles.heading} id="household-heads-heading">Household heads</h2>
+          <div className={styles.directoryHeader}>
+            <h2 className={styles.heading} id="household-heads-heading">Household heads</h2>
+            <div className={styles.printControls}>
+              <Checkbox checked={pageIds.length > 0 && selectedOnPage === pageIds.length}
+                indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
+                disabled={!pageIds.length || printing}
+                onChange={(event) => togglePrint(pageIds, event.target.checked)}>Select this page</Checkbox>
+              <span className={styles.printSelection} role="status">{selected.size} selected</span>
+              {selected.size > 0 && (
+                <Button type="link" disabled={printing} onClick={() => setSelected(new Set())}>Clear</Button>
+              )}
+              <Button type="primary" icon={<PrinterOutlined />} disabled={!selected.size}
+                loading={printing} onClick={preparePrint}>Print A4 QR sheets</Button>
+            </div>
+          </div>
+          {printError && <Alert type="error" message={printError} showIcon className={styles.printError} />}
           {directory?.page !== page ? (
             <LocationLoader label="Loading households" />
           ) : directory.error ? (
@@ -160,7 +218,8 @@ export default function HouseholdsPage() {
           ) : directory.heads.length ? (
             <ul className={styles.headList}>
               {directory.heads.map((entry) => (
-                <HouseholdHead key={entry.household_id} head={entry} onSelect={selectHousehold} />
+                <HouseholdHead key={entry.household_id} head={entry} onSelect={selectHousehold}
+                  selectedForPrint={selected.has(entry.household_id)} onTogglePrint={togglePrint} printing={printing} />
               ))}
             </ul>
           ) : (
@@ -182,6 +241,7 @@ export default function HouseholdsPage() {
 
       <HouseholdDetailsModal householdId={householdId} open={ready && Boolean(householdId)}
         onClose={closeHousehold} onSessionError={redirectForSession} />
+      {printRecords && <HouseholdQrPrint records={printRecords} onFinish={finishPrint} />}
     </Layout>
   );
 }

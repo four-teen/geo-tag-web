@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "antd/lib/button";
 import Form from "antd/lib/form";
 import Input from "antd/lib/input";
@@ -8,6 +8,7 @@ import Upload from "antd/lib/upload";
 import HomeOutlined from "@ant-design/icons/HomeOutlined";
 import IdcardOutlined from "@ant-design/icons/IdcardOutlined";
 import UploadOutlined from "@ant-design/icons/UploadOutlined";
+import WarningOutlined from "@ant-design/icons/WarningOutlined";
 import { toast } from "react-toastify";
 import { GetPuroksByBarangay } from "../pages/api/purok";
 import { getHouseholds, getVoterHousehold, postRecipient, updateRecipient } from "../pages/api/recipients";
@@ -17,6 +18,55 @@ import { isActive, normalize, NONE_OPTION_VALUE, toAssignedLocationId, toFilterL
 import LocationLoader from "./LocationLoader";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+function DuplicateReview({ review }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    panel.current?.focus();
+    panel.current?.scrollIntoView({ block: "nearest" });
+  }, [review]);
+
+  const canContinue = Boolean(review.review_token);
+  return (
+    <section
+      className={`voter-duplicate-review${canContinue ? "" : " voter-duplicate-review--blocked"}`}
+      aria-labelledby="voter-duplicate-review-title"
+      ref={panel}
+      tabIndex={-1}
+    >
+      <div className="voter-duplicate-review__heading">
+        <WarningOutlined aria-hidden="true" />
+        <div>
+          <h3 id="voter-duplicate-review-title">{canContinue ? "Review possible duplicates" : "Voter cannot be saved yet"}</h3>
+          <p>{review.message}</p>
+        </div>
+      </div>
+      {review.matches.length > 0 && (
+        <ul className="voter-duplicate-review__list" aria-label={`${review.matches.length} matching voter records`}>
+          {review.matches.map((match) => (
+            <li key={match.recipient_id}>
+              <div className="voter-duplicate-review__identity">
+                <strong>{match.name || "Unnamed voter"}</strong>
+                <span>Record #{match.recipient_id}</span>
+              </div>
+              <div className="voter-duplicate-review__info">
+                <span>Birthdate {match.birthdate || "unavailable"}</span>
+                <span>{[match.barangay, match.purok].filter(Boolean).join(" · ") || "Location unassigned"}</span>
+              </div>
+              <div className="voter-duplicate-review__signals">
+                <span>{match.name_score}% name match</span>
+                {match.birthdate_match && <span>Same birthdate</span>}
+                {match.voter_id_match && <span>Same voter ID</span>}
+                {match.location_match > 0 && <span>{match.location_match === 2 ? "Same purok" : "Same barangay"}</span>}
+                {match.blocked && <span className="voter-duplicate-review__blocked">Likely duplicate</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function HouseholdAssignment({ form, open, editing, unauthorized }) {
   const action = Form.useWatch("household_action", form);
@@ -105,6 +155,7 @@ export default function VoterEditor({
   const formBarangayId = Form.useWatch("barangay_id", form);
   const [formPuroks, setFormPuroks] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [duplicateReview, setDuplicateReview] = useState(null);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(() => storedImageUrl(editing, "profile_picture"));
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -189,7 +240,7 @@ export default function VoterEditor({
 
   const clearHousePhoto = () => { setSelectedHousePhoto(null); setHousePhotoPreview(""); setRemoveHousePhoto(true); };
 
-  const submit = async (vals) => {
+  const submit = async (vals, reviewToken = null) => {
     const selectedBarangayId = toFilterLocationId(vals?.barangay_id);
     const selectedPurokId = toFilterLocationId(vals?.purok_id);
     const selectedTribeId = Number(vals?.tribe_id);
@@ -230,15 +281,31 @@ export default function VoterEditor({
         await updateRecipient(editing.recipient_id, fd);
         toast.success("Voter updated.");
       } else {
+        if (reviewToken) fd.append("duplicate_review_token", reviewToken);
         await postRecipient(fd);
         toast.success("Voter added.");
       }
       await onSaved(Boolean(vals.household_action));
     } catch (e) {
-      if (!unauthorized(e)) toast.error(extractApiErrorMessage(e, "Saving voter failed."));
+      const review = e.response?.data;
+      if (e.response?.status === 409 && review?.code === "voter_duplicate_check") {
+        setDuplicateReview(review);
+      } else if (!unauthorized(e)) {
+        toast.error(extractApiErrorMessage(e, "Saving voter failed."));
+      }
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const save = async () => {
+    if (!duplicateReview) {
+      form.submit();
+      return;
+    }
+    if (!duplicateReview.review_token) return;
+    const values = await form.validateFields().catch(() => null);
+    if (values) await submit(values, duplicateReview.review_token);
   };
 
   return (
@@ -260,12 +327,14 @@ export default function VoterEditor({
       maskClosable={!submitting}
       onCancel={onCancel}
       afterClose={onAfterClose}
-      onOk={() => form.submit()}
-      okText={editing?.recipient_id ? "Update" : "Save"}
-      okButtonProps={{ disabled: !canSubmit, loading: submitting }}
+      onOk={save}
+      okText={editing?.recipient_id ? "Update" : duplicateReview?.review_token ? "Save after review" : "Save"}
+      okButtonProps={{ disabled: !canSubmit || Boolean(duplicateReview && !duplicateReview.review_token), loading: submitting }}
       cancelButtonProps={{ disabled: submitting }}
     >
-      <Form form={form} initialValues={initialValues} layout="vertical" onFinish={submit} className="voter-form">
+      <Form form={form} initialValues={initialValues} layout="vertical" onFinish={submit}
+        onValuesChange={() => setDuplicateReview(null)} className="voter-form">
+        {duplicateReview && <DuplicateReview review={duplicateReview} />}
         <section className="voter-form-section">
           <div className="voter-form-section__heading">
             <div>

@@ -4,7 +4,7 @@ import Router from "next/router";
 import ApartmentOutlined from "@ant-design/icons/ApartmentOutlined";
 import BarChartOutlined from "@ant-design/icons/BarChartOutlined";
 import EnvironmentOutlined from "@ant-design/icons/EnvironmentOutlined";
-import IdcardOutlined from "@ant-design/icons/IdcardOutlined";
+import HomeOutlined from "@ant-design/icons/HomeOutlined";
 import SearchOutlined from "@ant-design/icons/SearchOutlined";
 import TeamOutlined from "@ant-design/icons/TeamOutlined";
 import WarningOutlined from "@ant-design/icons/WarningOutlined";
@@ -135,12 +135,11 @@ export default function AdminDashboard() {
       detail: pct(purokCoverage),
     },
     {
-      label: "Occupation recorded",
-      value: pct(occupationCoverage),
-      description: `${whole(withoutOccupation)} records still incomplete`,
-      icon: <IdcardOutlined />,
-      iconClass: "bg-amber-50 text-amber-700",
-      detail: "Data quality",
+      label: "Total households",
+      value: snapshot.total_households == null ? "—" : whole(snapshot.total_households),
+      description: "Listed in the household directory",
+      icon: <HomeOutlined />,
+      iconClass: "bg-indigo-50 text-indigo-700",
     },
   ];
 
@@ -202,7 +201,7 @@ export default function AdminDashboard() {
                 <article key={item.label} className="dashboard-kpi">
                   <div className="flex items-start justify-between gap-4">
                     <div className={`dashboard-kpi-icon ${item.iconClass}`}>{item.icon}</div>
-                    <span className="dashboard-kpi-detail">{item.detail}</span>
+                    {item.detail && <span className="dashboard-kpi-detail">{item.detail}</span>}
                   </div>
                   <p className="dashboard-kpi-label">{item.label}</p>
                   <p className="dashboard-kpi-value">{item.value}</p>
