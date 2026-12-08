@@ -1,0 +1,198 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  margin-bottom: 1rem;
+  padding: .75rem .9rem;
+  border: 1px solid #c7ded9;
+  border-radius: 8px;
+  background: #f0f8f6;
+}
+
+.toolbar > div {
+  display: grid;
+  gap: .15rem;
+}
+
+.toolbar > div > span,
+.history > p {
+  color: #52667d;
+  font-size: .85rem;
+}
+
+.record {
+  min-height: 44px;
+  height: auto;
+}
+
+.toolbar .recordVisit {
+  border-color: #80b2a5;
+  background: #d9efe8;
+  color: #154d43;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.toolbar .recordVisit:not(:disabled):hover {
+  border-color: #4d907e;
+  background: #cbe7de;
+  color: #0e4439;
+}
+
+.toolbar .recordVisit:focus-visible {
+  outline: 2px solid #286a5a;
+  outline-offset: 2px;
+}
+
+.confirmation {
+  margin: 0 0 .75rem;
+  color: #126340;
+  font-weight: 650;
+}
+
+.history {
+  display: grid;
+  justify-items: start;
+  gap: .7rem;
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--registry-border);
+}
+
+.history h3,
+.dateCard h4 {
+  margin: 0;
+  color: #0b315d;
+  font-weight: 700;
+}
+
+.dates {
+  display: grid;
+  width: 100%;
+  gap: .65rem;
+}
+
+.dateCard {
+  overflow: hidden;
+  border: 1px solid #dae5ef;
+  border-radius: 8px;
+}
+
+.dateCard h4 {
+  padding: .6rem .85rem;
+  background: #edf4fa;
+  font-size: .9rem;
+}
+
+.visit {
+  padding: .65rem .85rem;
+}
+
+.visit + .visit {
+  border-top: 1px solid #e3eaf1;
+}
+
+.visitHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem .75rem;
+  margin-bottom: .35rem;
+  color: #52667d;
+  font-size: .8rem;
+}
+
+.visitHeader time {
+  color: #0b315d;
+  font-weight: 700;
+}
+
+.itemList {
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  gap: .15rem;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.item span {
+  color: #52667d;
+}
+
+.editor :global(.ant-modal-content) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem);
+}
+
+.editor :global(.ant-modal-body) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.editor :global(.ant-modal-footer) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
+.editor :global(.ant-modal-footer .ant-btn) {
+  min-height: 44px;
+  margin-inline-start: 0;
+}
+
+.householdName {
+  margin: 0 0 .8rem;
+  color: #38506b;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  margin-bottom: .7rem;
+}
+
+.lineEditor {
+  min-width: 0;
+  margin: 0 0 .8rem;
+  padding: .65rem .75rem .15rem;
+  border: 1px solid #dae5ef;
+  border-radius: 8px;
+}
+
+.lineEditor legend {
+  width: auto;
+  padding: 0 .25rem;
+  color: #38506b;
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.lineEditor :global(.ant-form-item) {
+  margin-bottom: .65rem;
+}
+
+.lineValues {
+  display: grid;
+  gap: .5rem .75rem;
+}
+
+.numberInput {
+  width: 100%;
+}
+
+@media (min-width: 420px) {
+  .lineValues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

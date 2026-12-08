@@ -37,6 +37,7 @@ import Cookies from "js-cookie";
 import Layout from "../layouts";
 import LocationLoader from "../../components/LocationLoader";
 import { getTransferProgress } from "../../utils/loadJsonWithProgress";
+import { createRequestId } from "../../utils/requestId";
 import { Auth } from "../api/auth";
 import { GetBarangays } from "../api/barangay";
 import {
@@ -77,19 +78,6 @@ const fmtDateTime = (value) => {
         hour: "2-digit",
         minute: "2-digit",
       });
-};
-
-const createProgressToken = () => {
-  if (typeof window !== "undefined" && window.crypto?.randomUUID) {
-    return window.crypto.randomUUID();
-  }
-
-  const bytes = new Uint8Array(16);
-  window.crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
 };
 
 export default function VoterImportsPage() {
@@ -250,7 +238,7 @@ export default function VoterImportsPage() {
 
   const commitImport = async (values) => {
     if (!selectedImport?.import_id) return;
-    const progressToken = createProgressToken();
+    const progressToken = createRequestId();
     let polling = true;
     let pollTimer;
 

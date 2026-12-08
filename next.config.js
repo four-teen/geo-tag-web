@@ -17,7 +17,7 @@ const withPWA = require('next-pwa')({
     {
       urlPattern: ({ url }) => (
         /^\/api\/(?:dashboard\/voter-insights|recipients\/(?:list|map))\/?$/.test(url.pathname) ||
-        /\/bow\/(?:dashboard\/voter-insights|households(?:\/\d+)?|voters(?:\/map|\/\d+\/household)?)\/?$/.test(url.pathname)
+        /\/bow\/(?:dashboard\/voter-insights|households(?:\/\d+(?:\/assistance-visits)?)?|voters(?:\/map|\/\d+\/household)?)\/?$/.test(url.pathname)
       ),
       handler: 'NetworkOnly',
     },

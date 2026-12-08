@@ -134,7 +134,7 @@ export default function AssistancePage() {
             <Input allowClear prefix={<SearchOutlined />} placeholder="Search assistance types" aria-label="Search assistance types"
               className="max-w-sm" value={search} onChange={(event) => setSearch(event.target.value)} />
             <Button type="primary" icon={<PlusOutlined />} disabled={!canManage} onClick={() => openEditor()}>
-              Add assistance
+              Add assistance type
             </Button>
           </div>
 
@@ -162,7 +162,7 @@ export default function AssistancePage() {
         </section>
       </main>
 
-      <Modal title={editor?.record ? "Edit assistance" : "Add assistance"} open={Boolean(editor)} forceRender
+      <Modal title={editor?.record ? "Edit assistance type" : "Add assistance type"} open={Boolean(editor)} forceRender
         onOk={() => form.submit()} onCancel={() => setEditor(null)} maskClosable={!saving} closable={!saving}
         keyboard={!saving} cancelButtonProps={{ disabled: saving }}
         okButtonProps={{ loading: saving, disabled: editor?.record ? !canEdit : !canManage }}>

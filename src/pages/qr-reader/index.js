@@ -1,14 +1,16 @@
 import Head from "next/head";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Alert from "antd/lib/alert";
 import Button from "antd/lib/button";
 import Empty from "antd/lib/empty";
-import QrcodeOutlined from "@ant-design/icons/QrcodeOutlined";
+import QuestionCircleOutlined from "@ant-design/icons/QuestionCircleOutlined";
 import Cookies from "js-cookie";
 import Layout from "../layouts";
 import { Auth } from "../api/auth";
 import { getHouseholdDetails } from "../api/recipients";
+import HouseholdAssistance from "../../components/HouseholdAssistance";
 import HouseholdMembers from "../../components/HouseholdMembers";
 import HouseholdQrScanner from "../../components/HouseholdQrScanner";
 import LocationLoader from "../../components/LocationLoader";
@@ -17,12 +19,21 @@ import { fullName } from "../../utils/voterDisplay";
 import styles from "../../styles/HouseholdQrReader.module.css";
 
 const READER_PATH = "/qr-reader";
+const QrReaderHelp = dynamic(() => import("../../components/QrReaderHelp"), {
+  ssr: false,
+  loading: () => (
+    <div className="route-loading route-loading--indicator">
+      <LocationLoader inline label="Opening QR Reader help" />
+    </div>
+  ),
+});
 
 export default function QrReaderPage() {
   const { isReady, replace } = useRouter();
   const [ready, setReady] = useState(false);
-  const [householdId, setHouseholdId] = useState(null);
+  const [scan, setScan] = useState(null);
   const [result, setResult] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(null);
   const resultHeading = useRef(null);
 
   useEffect(() => {
@@ -51,59 +62,64 @@ export default function QrReaderPage() {
   }, [replace]);
 
   useEffect(() => {
-    if (!ready || householdId === null) return;
+    if (!ready || !scan) return;
     const request = new AbortController();
-    getHouseholdDetails(householdId, request.signal)
+    getHouseholdDetails(scan.householdId, request.signal)
       .then(({ data }) => {
-        if (!request.signal.aborted) setResult({ household: data.data });
+        if (!request.signal.aborted) setResult({ scan, household: data.data });
       })
       .catch((error) => {
         if (!request.signal.aborted && !onSessionError(error)) {
-          setResult({ error: extractApiErrorMessage(error, "Unable to load household members.") });
+          setResult({ scan, error: extractApiErrorMessage(error, "Unable to load household members.") });
         }
       });
     return () => request.abort();
-  }, [householdId, onSessionError, ready]);
+  }, [scan, onSessionError, ready]);
 
+  const outcome = result?.scan === scan ? result : null;
   useEffect(() => {
-    if (result) resultHeading.current?.focus();
-  }, [result]);
+    if (outcome) resultHeading.current?.focus({ preventScroll: true });
+  }, [outcome]);
 
-  const reset = () => {
-    setResult(null);
-    setHouseholdId(null);
-  };
-
-  const members = result?.household?.members ?? [];
+  const members = outcome?.household?.members ?? [];
   const head = members.find((member) => member.is_head);
 
   return (
     <Layout>
       <Head><title>QR Reader</title></Head>
       <main className={`voter-registry-page ${styles.reader}`}>
-        <h1 className={styles.title}>QR Reader</h1>
-        {!ready ? <LocationLoader compact label="Opening QR Reader" /> : householdId === null ? (
-          <HouseholdQrScanner onScan={setHouseholdId} />
-        ) : (
-          <section className={styles.result} aria-labelledby="scanned-household-heading" aria-busy={!result}>
+        <header className={styles.pageHeader}>
+          <h1 className={styles.title}>QR Reader</h1>
+          <Button className={styles.helpButton} icon={<QuestionCircleOutlined aria-hidden="true" />}
+            aria-label="QR Reader help" aria-haspopup="dialog" title="QR Reader help" onClick={() => setHelpOpen(true)} />
+        </header>
+        {helpOpen !== null && <QrReaderHelp open={helpOpen} onClose={() => setHelpOpen(false)} />}
+        {!ready ? <LocationLoader compact label="Opening QR Reader" /> : (
+          <HouseholdQrScanner
+            scanned={Boolean(scan)}
+            onScanStart={() => { setScan(null); setResult(null); }}
+            onScan={(householdId) => setScan({ householdId })}
+          />
+        )}
+        {scan && (
+          <section className={styles.result} aria-labelledby="scanned-household-heading" aria-busy={!outcome}>
             <header className={styles.resultHeader}>
-              <div>
-                <h2 ref={resultHeading} tabIndex={-1} id="scanned-household-heading">Household members</h2>
-                {result?.household && (
-                  <div className={styles.summary}>
-                    {head && <strong>{fullName(head)}</strong>}
-                    <span>{members.length} {members.length === 1 ? "member" : "members"}</span>
-                  </div>
-                )}
-              </div>
-              <Button icon={<QrcodeOutlined />} onClick={reset}>Scan another</Button>
+              <h2 ref={resultHeading} tabIndex={-1} id="scanned-household-heading">Household members</h2>
+              {outcome?.household && (
+                <div className={styles.summary}>
+                  {head && <strong>{fullName(head)}</strong>}
+                  <span>{members.length} {members.length === 1 ? "member" : "members"}</span>
+                </div>
+              )}
             </header>
-            {!result ? <LocationLoader compact label="Loading household members" /> : result.error ? (
-              <Alert type="error" message={result.error} showIcon />
-            ) : members.length ? (
-              <HouseholdMembers key={householdId} members={members} />
+            {!outcome ? <LocationLoader compact label="Loading household members" /> : outcome.error ? (
+              <Alert type="error" message={outcome.error} showIcon />
             ) : (
-              <Empty description="No household members are available." />
+              <HouseholdAssistance key={scan.householdId} household={outcome.household} onSessionError={onSessionError}>
+                {members.length
+                  ? <HouseholdMembers members={members} showSummary listClassName={styles.entrance} />
+                  : <Empty description="No household members are available." />}
+              </HouseholdAssistance>
             )}
           </section>
         )}

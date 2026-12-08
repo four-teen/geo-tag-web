@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Alert from "antd/lib/alert";
 import Button from "antd/lib/button";
 import CameraOutlined from "@ant-design/icons/CameraOutlined";
+import CheckCircleOutlined from "@ant-design/icons/CheckCircleOutlined";
 import QrcodeOutlined from "@ant-design/icons/QrcodeOutlined";
 import UploadOutlined from "@ant-design/icons/UploadOutlined";
 import { getHouseholdIdFromQr } from "../utils/householdRoutes";
@@ -24,7 +25,7 @@ function qrText(decode, source, canvas, crop, maxSide) {
   return decode(data, width, height, { inversionAttempts: "dontInvert" })?.data;
 }
 
-export default function HouseholdQrScanner({ onScan }) {
+export default function HouseholdQrScanner({ onScan, onScanStart, scanned }) {
   const [mode, setMode] = useState("idle");
   const [error, setError] = useState("");
   const video = useRef(null);
@@ -48,6 +49,7 @@ export default function HouseholdQrScanner({ onScan }) {
     release();
     setError("");
     operation.current = new AbortController();
+    onScanStart();
     return operation.current.signal;
   };
 
@@ -58,6 +60,7 @@ export default function HouseholdQrScanner({ onScan }) {
       return false;
     }
     release();
+    setMode("idle");
     onScan(id);
     return true;
   };
@@ -158,12 +161,13 @@ export default function HouseholdQrScanner({ onScan }) {
   const cameraOpen = mode === "starting" || mode === "camera";
   return (
     <section className={styles.scanner} aria-labelledby="household-scanner-title">
-      <div className={styles.preview}>
+      <div className={styles.preview} data-scanned={scanned ? "true" : undefined}>
         <video ref={video} className={styles.video} autoPlay muted playsInline aria-label="Live camera preview" />
         {mode === "camera" ? <div className={styles.guide} aria-hidden="true" /> : (
           <div className={styles.previewMessage} role="status">
-            <QrcodeOutlined aria-hidden="true" />
-            {mode === "starting" ? "Starting camera" : mode === "image" ? "Reading QR image" : "Camera off"}
+            {scanned ? <CheckCircleOutlined aria-hidden="true" /> : <QrcodeOutlined aria-hidden="true" />}
+            {mode === "starting" ? "Starting camera" : mode === "image" ? "Reading QR image"
+              : scanned ? "QR code scanned" : "Camera off"}
           </div>
         )}
       </div>
@@ -175,7 +179,7 @@ export default function HouseholdQrScanner({ onScan }) {
             <Button onClick={stop}>Stop camera</Button>
           ) : (
             <Button type="primary" icon={<CameraOutlined />} disabled={mode === "image"} onClick={startCamera}>
-              Start camera
+              {scanned ? "Scan next household" : "Start camera"}
             </Button>
           )}
           <Button icon={<UploadOutlined />} loading={mode === "image"} onClick={() => fileInput.current?.click()}>
