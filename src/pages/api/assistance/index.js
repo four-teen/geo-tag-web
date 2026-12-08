@@ -13,7 +13,21 @@ function requestAssistance(method, id, data, signal) {
   });
 }
 
+function requestVisits(method, householdId, { data, cursor, signal } = {}) {
+  return axios({
+    method,
+    url: buildApiUrl(`/bow/households/${householdId}/assistance-visits`),
+    params: cursor ? { cursor } : undefined,
+    data,
+    signal,
+    timeout: 15000,
+    headers: { Authorization: "Bearer " + Cookies.get("accessToken") },
+  });
+}
+
 export const getAssistance = (signal) => requestAssistance("get", null, undefined, signal);
 export const postAssistance = (data) => requestAssistance("post", null, data);
 export const updateAssistance = (id, data) => requestAssistance("put", id, data);
 export const deleteAssistance = (id) => requestAssistance("delete", id);
+export const getAssistanceVisits = (id, cursor, signal) => requestVisits("get", id, { cursor, signal });
+export const postAssistanceVisit = (id, data) => requestVisits("post", id, { data });

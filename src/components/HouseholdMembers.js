@@ -5,8 +5,9 @@ import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperT
 import styles from "../styles/Households.module.css";
 
 const MEMBER_AVATAR_SIZES = { xs: 80, sm: 104, md: 104, lg: 120, xl: 120, xxl: 120 };
+const SUMMARY_AVATAR_SIZES = { xs: 64, sm: 80, md: 88, lg: 88, xl: 88, xxl: 88 };
 
-function MemberProfile({ member, detailsId, selected, onSelect }) {
+function MemberProfile({ member, detailsId, selected, onSelect, showSummary }) {
   const name = fullName(member);
   const detailsLabel = selected ? "Hide full details" : "Show full details";
 
@@ -16,7 +17,7 @@ function MemberProfile({ member, detailsId, selected, onSelect }) {
         <Avatar
           className={styles.avatar}
           shape="square"
-          size={MEMBER_AVATAR_SIZES}
+          size={showSummary ? SUMMARY_AVATAR_SIZES : MEMBER_AVATAR_SIZES}
           src={storedImageUrl(member.profile, "profile_picture") || undefined}
           alt=""
         >
@@ -27,6 +28,7 @@ function MemberProfile({ member, detailsId, selected, onSelect }) {
           <p className={member.is_head ? styles.headLabel : styles.relationship}>{member.relationship_to_head}</p>
         </div>
       </div>
+      {showSummary && member.profile && <MemberFields member={member} summary />}
       <div className={styles.profileAction}>
         {member.profile ? (
           <Button
@@ -47,19 +49,23 @@ function MemberProfile({ member, detailsId, selected, onSelect }) {
   );
 }
 
-function MemberFields({ member }) {
+function MemberFields({ member, summary = false }) {
   const { profile } = member;
   const fields = [
     ["Voter ID", displayValue(toUpperText(member.voters_id_number), "Not assigned")],
     ["Precinct", displayValue(toUpperText(profile.precinct_no), "Unassigned")],
     ["Barangay", displayValue(profile.barangay_name, "Unassigned")],
     ["Purok / Sitio", displayValue(profile.purok_name, "Unassigned")],
-    ["Date of birth", profile.birthdate ? fmtDate(profile.birthdate) : "Not recorded"],
-    ["Sex", displayValue(toProperText(profile.sex))],
   ];
+  if (!summary) {
+    fields.push(
+      ["Date of birth", profile.birthdate ? fmtDate(profile.birthdate) : "Not recorded"],
+      ["Sex", displayValue(toProperText(profile.sex))],
+    );
+  }
 
   return (
-    <dl className={styles.fields}>
+    <dl className={summary ? `${styles.fields} ${styles.profileFields}` : styles.fields}>
       {fields.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
@@ -70,13 +76,14 @@ function MemberFields({ member }) {
   );
 }
 
-export default function HouseholdMembers({ members }) {
+export default function HouseholdMembers({ members, showSummary = false, listClassName }) {
   const [selectedId, setSelectedId] = useState(null);
   const detailsId = useId();
   const headingId = useId();
   const detailsRef = useRef(null);
   const detailsTrigger = useRef(null);
   const selected = members.find(({ recipient_id }) => recipient_id === selectedId);
+  const listClasses = [styles.profileList, showSummary && styles.profileSummaryList, listClassName].filter(Boolean).join(" ");
 
   useEffect(() => {
     if (selectedId !== null) detailsRef.current?.focus();
@@ -89,13 +96,14 @@ export default function HouseholdMembers({ members }) {
 
   return (
     <>
-      <ul className={styles.profileList} aria-label="Household member profiles">
+      <ul className={listClasses} aria-label="Household member profiles">
         {members.map((member) => (
           <MemberProfile
             key={member.recipient_id}
             member={member}
             detailsId={detailsId}
             selected={member === selected}
+            showSummary={showSummary}
             onSelect={(event) => {
               if (member === selected) {
                 closeDetails();

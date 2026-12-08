@@ -1,0 +1,78 @@
+.modal :global(.ant-modal-content) {
+  display: flex;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+}
+
+.modal :global(.ant-modal-header),
+.modal :global(.ant-modal-footer) {
+  flex: none;
+}
+
+.modal :global(.ant-modal-body) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal :global(.ant-modal-footer .ant-btn) {
+  min-height: 44px;
+}
+
+.steps {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: .25rem 0 .25rem 1.4rem;
+  list-style: decimal;
+}
+
+.steps li {
+  min-width: 0;
+  padding: 0 0 1rem .15rem;
+  border-bottom: 1px solid #dde8ef;
+}
+
+.steps li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.steps li::marker {
+  color: #175c50;
+  font-weight: 750;
+}
+
+.stepLayout {
+  display: grid;
+  gap: .7rem 1rem;
+}
+
+.stepCopy h2 {
+  margin: 0 0 .35rem;
+  color: #0b315d;
+  font-size: .98rem;
+}
+
+.stepCopy p {
+  margin: 0;
+  color: #334b63;
+  line-height: 1.55;
+}
+
+.steps img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #cfdee9;
+  border-radius: 8px;
+  background: #f4f8fc;
+}
+
+@media (min-width: 640px) {
+  .stepLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 16rem);
+    align-items: start;
+  }
+}
