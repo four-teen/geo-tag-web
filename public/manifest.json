@@ -4,9 +4,9 @@
     "display": "fullscreen",
     "scope": "/",
     "start_url": "/",
-    "name": "Botika On Wheels",
-    "short_name": "Botika On Wheels",
-    "description": "Botika On Wheels",
+    "name": "GEO TAG APP",
+    "short_name": "GEO TAG APP",
+    "description": "GEO TAG APP",
     "icons": [
         {
             "src": "/bagong-isulan.jpg",

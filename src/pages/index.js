@@ -8,6 +8,7 @@ import Cookies from "js-cookie";
 import { login } from "./api/login";
 import { getPostSignInLocation } from "../utils/householdRoutes";
 import LocationLoader from "../components/LocationLoader";
+import { APP_NAME } from "../utils/appName";
 
 export default function Home() {
   const router = useRouter();
@@ -59,7 +60,7 @@ export default function Home() {
   return (
     <>
       <Head>
-        <title>Geo Tagging | Login</title>
+        <title>{APP_NAME + " | Login"}</title>
       </Head>
 
       <div className="login-page">
@@ -78,7 +79,7 @@ export default function Home() {
               </div>
             </div>
 
-            <h1 id="login-heading" className="login-title">Geo Tagging Login</h1>
+            <h1 id="login-heading" className="login-title">{APP_NAME} Login</h1>
             <p className="login-subtitle">Administrator, staff, municipal staff, and viewer access</p>
 
             <Form className="login-form" layout="vertical" onFinish={onFinish} autoComplete="on">

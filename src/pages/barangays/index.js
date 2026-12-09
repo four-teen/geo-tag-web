@@ -28,6 +28,7 @@ import {
 } from "../api/precinct";
 import { canDeleteActions, GEO_PERMISSIONS, hasAnyPermission } from "../../utils/access";
 import { extractApiErrorMessage } from "../../utils/api";
+import { APP_NAME } from "../../utils/appName";
 
 export default function BarangayGeoPage() {
   const router = useRouter();
@@ -399,7 +400,7 @@ export default function BarangayGeoPage() {
     <Layout>
       <main className="p-6 space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800">Geo Tagging Master Data</h1>
+          <h1 className="text-2xl font-semibold text-slate-800">{APP_NAME} Master Data</h1>
           <p className="text-slate-500">Manage barangays, puroks, and precincts</p>
         </div>
 

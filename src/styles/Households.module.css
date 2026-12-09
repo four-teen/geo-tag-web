@@ -166,14 +166,50 @@
 
 .qr {
   display: grid;
+  width: min(15rem, calc(100vw - 3rem));
   justify-items: center;
-  padding: 1rem;
+  gap: .5rem;
+  padding: .6rem;
   color: #52667d;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.qr span {
-  margin-top: 1rem;
+.qr p {
+  margin: 0;
+}
+
+.qr .qrPrinter {
+  color: #0b315d;
+  font-weight: 650;
+}
+
+.qr a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qr button {
+  min-height: 36px;
+}
+
+.qrFallbacks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.qrFallbacks button {
+  padding-inline: .35rem;
+}
+
+.qr .qrFeedback {
+  color: #205e49;
+}
+
+.qrFeedback[role="alert"] {
+  color: #8c2426;
 }
 
 .membersModal :global(.ant-modal-content) {

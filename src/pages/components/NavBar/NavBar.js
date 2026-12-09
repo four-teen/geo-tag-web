@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import Cookies from "js-cookie";
+import { APP_NAME } from "../../../utils/appName";
 const AVATAR_UPDATED_EVENT = "geo-avatar-updated";
 
 function getAvatarStorageKey(userId) {
@@ -40,7 +41,7 @@ const NavBar = ({ title = "User" }) => {
     <header className="navbar">
       <Link className="navbar-brand" href="/" prefetch={false}>
         <Image src="/logo.jpg" width={44} height={44} className="navbar-logo" alt="" />
-        <span>Geo Tagging</span>
+        <span>{APP_NAME}</span>
       </Link>
 
       <div className="navbar-user">

@@ -1,0 +1,151 @@
+.page {
+  width: min(100%, 65rem);
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+}
+
+.header {
+  padding-block: .2rem;
+}
+
+.header h1 {
+  margin: 0 0 .3rem;
+  color: var(--registry-navy);
+  font-size: clamp(1.4rem, 3.2vw, 1.85rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.page p {
+  margin: 0;
+  color: #4f6075;
+  line-height: 1.5;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+}
+
+.option,
+.devices {
+  min-width: 0;
+  padding: clamp(.95rem, 3vw, 1.4rem);
+  border: 1px solid var(--registry-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .65rem;
+}
+
+.icon {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 8px;
+  background: #e7f1fb;
+  color: #114678;
+  font-size: 1.2rem;
+}
+
+.option h2,
+.devices h2 {
+  margin: 0;
+  color: var(--registry-navy);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.option .action {
+  max-width: 100%;
+  min-height: 44px;
+  height: auto;
+  margin-top: auto;
+  white-space: normal;
+}
+
+.page .hint {
+  font-size: .875rem;
+}
+
+.page .banner {
+  padding: .7rem .85rem;
+  border: 1px solid #c6d9ed;
+  border-radius: 8px;
+  background: #edf5ff;
+  color: #183f67;
+}
+
+.page .banner[data-error="true"] {
+  border-color: #f0c6c6;
+  background: #fff4f4;
+  color: #8c2426;
+}
+
+.devices h2 {
+  margin-bottom: .35rem;
+}
+
+.deviceList {
+  display: grid;
+  margin: .8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deviceList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .3rem .9rem;
+  padding-block: .7rem;
+  border-top: 1px solid var(--registry-border);
+  overflow-wrap: anywhere;
+}
+
+.deviceName {
+  display: grid;
+  gap: .2rem;
+}
+
+.devices .selectedPrinter {
+  margin-block: .4rem;
+  color: #205e49;
+}
+
+.deviceList .selectedTag {
+  color: #205e49;
+  font-weight: 650;
+}
+
+.selectButton {
+  min-height: 36px;
+}
+
+.deviceList strong {
+  min-width: 0;
+  color: var(--registry-navy);
+}
+
+.deviceList span {
+  color: #4f6075;
+  font-size: .875rem;
+}
+
+@media (max-width: 600px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .option .action {
+    width: 100%;
+  }
+}

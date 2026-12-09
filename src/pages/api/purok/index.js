@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * BOTIKA ON WHEELS – FRONTEND API WRAPPER (PUROK)
+ * GEO TAG APP – FRONTEND API WRAPPER (PUROK)
  * ----------------------------------------------------------------------------
  * File        : /src/pages/api/purok/index.js
  * Platform    : Next.js (frontend) -> Laravel API (backend)

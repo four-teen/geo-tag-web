@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * BOTIKA ON WHEELS – FRONTEND API WRAPPER (BARANGAY)
+ * GEO TAG APP – FRONTEND API WRAPPER (BARANGAY)
  * ----------------------------------------------------------------------------
  * File        : /src/pages/api/barangay/index.js
  * Platform    : Next.js (frontend) -> Laravel API (backend)
