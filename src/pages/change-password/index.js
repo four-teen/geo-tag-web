@@ -10,6 +10,7 @@ import { clearSessionCookies } from "../../utils/access";
 import { extractApiErrorMessage } from "../../utils/api";
 import { getHouseholdId, getPostSignInLocation, householdLocation } from "../../utils/householdRoutes";
 import LocationLoader from "../../components/LocationLoader";
+import { APP_NAME } from "../../utils/appName";
 
 export default function ChangePassword() {
   const router = useRouter();
@@ -65,7 +66,7 @@ export default function ChangePassword() {
   return (
     <>
       <Head>
-        <title>Geo Tagging | Change Password</title>
+        <title>{APP_NAME + " | Change Password"}</title>
       </Head>
 
       <div className="login-page">

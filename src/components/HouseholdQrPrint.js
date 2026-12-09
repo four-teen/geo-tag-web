@@ -101,21 +101,53 @@ export function fitHouseholdQrCaptions(container) {
 }
 
 export default function HouseholdQrPrint({ records, onFinish }) {
+  return (
+    <HouseholdPrintFrame title="Household QR sheets for printing" css={householdQrPrintCss} width="210mm" height="297mm"
+      prepare={fitHouseholdQrCaptions} onFinish={onFinish}>
+      {(origin) => <HouseholdQrSheets records={records} origin={origin} />}
+    </HouseholdPrintFrame>
+  );
+}
+
+const householdQrSlipCss = `
+  @page { size: 58mm 60mm; margin: 0; }
+  html, body { margin: 0; padding: 0; color: #000; font-family: Arial, sans-serif; }
+  .qr-slip { width: 48mm; margin: 0 auto; box-sizing: border-box; padding: 3mm 0; text-align: center; }
+  .qr-slip h1 { font-size: 12pt; margin: 0 0 1mm; }
+  .qr-slip p { font-size: 9pt; margin: 0; }
+  .qr-slip svg { display: block; width: 32mm; height: 32mm; margin: 4mm auto; shape-rendering: crispEdges; }
+`;
+
+export function HouseholdQrSlipPrint({ householdId, onFinish }) {
+  return (
+    <HouseholdPrintFrame title="Household QR slip" css={householdQrSlipCss} width="58mm" height="60mm" onFinish={onFinish}>
+      {(origin) => (
+        <main className="qr-slip">
+          <h1>Household QR</h1>
+          <p>Household #{householdId}</p>
+          <QRCode value={householdQrUrl(householdId, origin)} size={128} level="M"
+            role="img" title="Household QR code" />
+        </main>
+      )}
+    </HouseholdPrintFrame>
+  );
+}
+
+function HouseholdPrintFrame({ title, css, width, height, prepare, onFinish, children }) {
   const iframe = useRef(null);
-  const sheets = useRef(null);
   const [printWindow, setPrintWindow] = useState(null);
 
   useEffect(() => {
     const frame = iframe.current;
     const doc = frame.contentDocument;
-    doc.title = "Household QR sheets";
+    doc.title = title;
     doc.documentElement.lang = "en";
     const style = doc.createElement("style");
-    style.textContent = householdQrPrintCss;
+    style.textContent = css;
     doc.head.append(style);
     setPrintWindow(frame.contentWindow);
     return () => style.remove();
-  }, []);
+  }, [css, title]);
 
   useEffect(() => {
     if (!printWindow) return;
@@ -123,7 +155,7 @@ export default function HouseholdQrPrint({ records, onFinish }) {
     printWindow.addEventListener("afterprint", finished, { once: true });
     const job = window.requestAnimationFrame(() => {
       try {
-        fitHouseholdQrCaptions(sheets.current);
+        prepare?.(printWindow.document.body);
         printWindow.focus();
         printWindow.print();
       } catch {
@@ -134,16 +166,13 @@ export default function HouseholdQrPrint({ records, onFinish }) {
       window.cancelAnimationFrame(job);
       printWindow.removeEventListener("afterprint", finished);
     };
-  }, [onFinish, printWindow]);
+  }, [onFinish, prepare, printWindow]);
 
   return (
     <>
-      <iframe ref={iframe} title="Household QR sheets for printing" tabIndex={-1} aria-hidden="true"
-        style={{ position: "fixed", left: "-10000px", top: 0, width: "210mm", height: "297mm", border: 0 }} />
-      {printWindow && createPortal(
-        <HouseholdQrSheets records={records} origin={window.location.origin} containerRef={sheets} />,
-        printWindow.document.body
-      )}
+      <iframe ref={iframe} title={title} tabIndex={-1} aria-hidden="true"
+        style={{ position: "fixed", left: "-10000px", top: 0, width, height, border: 0 }} />
+      {printWindow && createPortal(children(window.location.origin), printWindow.document.body)}
     </>
   );
 }

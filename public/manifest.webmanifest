@@ -4,8 +4,8 @@
     "display": "browser",
     "scope": "/",
     "start_url": "/",
-    "name": "MMS-Cockpit-Staff",
-    "short_name": "MMS-Cockpit-Staff",
+    "name": "GEO TAG APP",
+    "short_name": "GEO TAG APP",
     "icons": [
         {
             "src": "/bagong-isulan.jpg",

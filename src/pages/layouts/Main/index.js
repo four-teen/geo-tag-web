@@ -11,6 +11,7 @@ import ImportOutlined from "@ant-design/icons/ImportOutlined";
 import LogoutOutlined from "@ant-design/icons/LogoutOutlined";
 import QrcodeOutlined from "@ant-design/icons/QrcodeOutlined";
 import ReadOutlined from "@ant-design/icons/ReadOutlined";
+import SettingOutlined from "@ant-design/icons/SettingOutlined";
 import TagsOutlined from "@ant-design/icons/TagsOutlined";
 import TeamOutlined from "@ant-design/icons/TeamOutlined";
 import UserOutlined from "@ant-design/icons/UserOutlined";
@@ -153,6 +154,18 @@ const baseMenu = [
         key: "/activity-logs",
         icon: <HistoryOutlined />,
         allowedRoles: [USER_ROLES.ADMIN],
+      },
+    ],
+  },
+  {
+    key: "device-settings-group",
+    label: "Device settings",
+    children: [
+      {
+        label: "Bluetooth Settings",
+        key: "/bluetooth-settings",
+        icon: <SettingOutlined />,
+        allowedRoles: sharedRoles,
       },
     ],
   },
