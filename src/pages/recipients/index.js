@@ -43,8 +43,18 @@ import { canDeleteActions, GEO_PERMISSIONS, hasAnyPermission } from "../../utils
 import { extractApiErrorMessage } from "../../utils/api";
 import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperText, voterInitials } from "../../utils/voterDisplay";
 import { logStaffAction } from "../../utils/activity";
+import {
+  HOUSEHOLD_RELATIONSHIP_OPTIONS,
+  OTHER_RELATIONSHIP,
+  RELATIONSHIP_MAX_LENGTH,
+  RELATIONSHIP_REQUIRED_MESSAGE,
+  UNSPECIFIED_RELATIONSHIP,
+  householdRelationshipDraft,
+  householdRelationshipLabel,
+} from "../../utils/householdRelationships";
 import { fmtDateTime, formatCoordinate, formatLocationAccuracy, isActive, NONE_OPTION_VALUE, toAssignedLocationId, toFilterLocationId, voterMapUrl } from "../../utils/voterRegistry";
 import LocationLoader from "../../components/LocationLoader";
+import DeceasedTag from "../../components/DeceasedTag";
 
 const QRCode = dynamic(() => import(/* webpackChunkName: "voter-qr" */ "react-qr-code"), {
   ssr: false,
@@ -72,17 +82,6 @@ const HouseholdDetailsModal = dynamic(() => import("../../components/HouseholdDe
 const PAGE_SIZE = 20;
 const SMS_ENABLED = true;
 const BLANK_OPTION = { value: NONE_OPTION_VALUE, label: "Blank" };
-const HOUSEHOLD_RELATIONSHIPS = [
-  "Spouse / Partner",
-  "Child",
-  "Parent",
-  "Sibling",
-  "Grandchild",
-  "Grandparent",
-  "Relative",
-  "Boarder / Tenant",
-  "Other household member",
-];
 
 const hasLocationLabel = (value) => {
   const normalized = String(value ?? "").trim();
@@ -161,6 +160,7 @@ export default function VotersPage() {
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
   const [householdVoter, setHouseholdVoter] = useState(null);
   const [householdMembers, setHouseholdMembers] = useState([]);
+  const [validateHouseholdRelationships, setValidateHouseholdRelationships] = useState(false);
   const [householdCandidates, setHouseholdCandidates] = useState([]);
   const [savingHousehold, setSavingHousehold] = useState(false);
 
@@ -567,7 +567,11 @@ export default function VotersPage() {
       : [{ ...record, relationship_to_head: "Household head", is_head: true }];
 
     setHouseholdVoter(record);
-    setHouseholdMembers(members);
+    setHouseholdMembers(members.map((member) => ({
+      ...member,
+      ...householdRelationshipDraft(member.relationship_to_head),
+    })));
+    setValidateHouseholdRelationships(false);
     setHouseholdCandidates([]);
     setHouseholdModalOpen(true);
     logStaffAction("OPEN_HOUSEHOLD_MANAGER", { entityId: record.recipient_id });
@@ -595,7 +599,7 @@ export default function VotersPage() {
     if (!candidate) return;
     setHouseholdMembers((current) => [...current, {
       ...candidate,
-      relationship_to_head: "Relative",
+      ...householdRelationshipDraft("Relative"),
       is_head: false,
     }]);
     setHouseholdCandidates([]);
@@ -603,9 +607,7 @@ export default function VotersPage() {
 
   const updateHouseholdRelationship = (recipientId, relationship) => {
     setHouseholdMembers((current) => current.map((member) => (
-      Number(member.recipient_id) === Number(recipientId)
-        ? { ...member, relationship_to_head: relationship }
-        : member
+      Number(member.recipient_id) === Number(recipientId) ? { ...member, ...relationship } : member
     )));
   };
 
@@ -616,17 +618,29 @@ export default function VotersPage() {
   const changeHouseholdHead = (recipientId) => {
     setHouseholdMembers((current) => current.map((member) => {
       const isHead = member.recipient_id === recipientId;
-      return { ...member, is_head: isHead, relationship_to_head: isHead ? "Household head" : "Other household member" };
+      return {
+        ...member,
+        is_head: isHead,
+        ...householdRelationshipDraft(isHead ? "Household head" : UNSPECIFIED_RELATIONSHIP),
+      };
     }));
   };
 
   const saveHousehold = async () => {
-    if (!householdVoter) return;
+    if (!householdVoter || savingHousehold) return;
+    const incomplete = householdMembers.find((member) => !member.is_head
+      && member.relationshipChoice === OTHER_RELATIONSHIP && !member.relationshipDetail.trim());
+    if (incomplete) {
+      setValidateHouseholdRelationships(true);
+      document.getElementById("household-relationship-" + incomplete.recipient_id)?.focus();
+      return;
+    }
+
     try {
       setSavingHousehold(true);
       const response = await updateVoterHousehold(householdVoter.recipient_id, householdMembers.map((member) => ({
         recipient_id: member.recipient_id,
-        relationship_to_head: member.relationship_to_head,
+        relationship_to_head: householdRelationshipLabel(member.relationshipChoice, member.relationshipDetail),
       })), householdMembers.find((member) => member.is_head)?.recipient_id);
       const household = response?.data?.data || null;
       const previousMembers = households[householdVoter.recipient_id]?.members || [];
@@ -919,6 +933,7 @@ export default function VotersPage() {
                         <div className="voter-record-meta-line">
                           <span>Voter record #{String(r.recipient_id).padStart(6, "0")}</span>
                           <span className={`voter-record-status ${active ? "voter-record-status--active" : "voter-record-status--inactive"}`}>{statusLabel(r?.status)}</span>
+                          <DeceasedTag isDeceased={r.is_deceased} />
                         </div>
                         <h2>{fullName(r)}</h2>
                         <p><IdcardOutlined /> Voter ID: <strong>{displayValue(toUpperText(r?.voters_id_number), "Not assigned")}</strong></p>
@@ -1011,7 +1026,10 @@ export default function VotersPage() {
                                     {household.members.map((member) => (
                                       <div className="voter-household-member" key={member.recipient_id}>
                                         <span>{fullName(member)}</span>
-                                        <small>{member.relationship_to_head}</small>
+                                        <div className="voter-household-member-meta">
+                                          <small>{member.relationship_to_head}</small>
+                                          <DeceasedTag isDeceased={member.is_deceased} />
+                                        </div>
                                       </div>
                                     ))}
                                   </div>
@@ -1157,11 +1175,22 @@ export default function VotersPage() {
           unauthorized={unauthorized}
           onCancel={closeEditor}
           onAfterClose={() => setEditor((current) => current?.open ? current : null)}
-          onSaved={async (assignmentChanged) => {
+          onSaved={async (assignmentChanged, savedVoter) => {
             closeEditor();
             if (assignmentChanged) {
               setExpanded({});
               setLoadedHouseholds({});
+            } else if (savedVoter && savedVoter.is_deceased !== editor.record?.is_deceased) {
+              const recipientId = Number(savedVoter.recipient_id);
+              setHouseholds((current) => Object.fromEntries(Object.entries(current).map(([id, household]) => {
+                if (!household?.members?.some((member) => Number(member.recipient_id) === recipientId)) {
+                  return [id, household];
+                }
+                const members = household.members.map((member) => Number(member.recipient_id) === recipientId
+                  ? { ...member, is_deceased: savedVoter.is_deceased }
+                  : member);
+                return [id, { ...household, members }];
+              })));
             }
             await fetchPage(1, false);
           }}
@@ -1208,31 +1237,60 @@ export default function VotersPage() {
           className="household-search"
         />
         <div className="household-editor-list">
-          {householdMembers.map((member) => (
-            <div className="household-editor-member" key={member.recipient_id}>
-              <div>
-                <strong>{fullName(member)}</strong>
-                <span>Voter record #{String(member.recipient_id).padStart(6, "0")}</span>
-              </div>
-              {member.is_head ? (
-                <span className="household-head-label">Household head</span>
-              ) : (
-                <div className="household-member-actions">
-                  <Select
-                    value={member.relationship_to_head || "Other household member"}
-                    options={HOUSEHOLD_RELATIONSHIPS.map((relationship) => ({ value: relationship, label: relationship }))}
-                    onChange={(relationship) => updateHouseholdRelationship(member.recipient_id, relationship)}
-                  />
-                  {households[householdVoter?.recipient_id]?.household_id && (
-                    <Button type="link" onClick={() => changeHouseholdHead(member.recipient_id)}>Make head</Button>
-                  )}
-                  {member.recipient_id !== householdVoter?.recipient_id && (
-                    <Button danger type="text" onClick={() => removeHouseholdMember(member.recipient_id)}>Remove</Button>
-                  )}
+          {householdMembers.map((member) => {
+            const detailsId = "household-relationship-" + member.recipient_id;
+            const mustSpecify = member.relationshipChoice === OTHER_RELATIONSHIP;
+            const invalid = mustSpecify && validateHouseholdRelationships && !member.relationshipDetail.trim();
+            return (
+              <div className="household-editor-member" key={member.recipient_id}>
+                <div>
+                  <strong>{fullName(member)}</strong>
+                  <span>Voter record #{String(member.recipient_id).padStart(6, "0")}</span>
                 </div>
-              )}
-            </div>
-          ))}
+                {member.is_head ? (
+                  <span className="household-head-label">Household head</span>
+                ) : (
+                  <div className="household-member-actions">
+                    <div className="household-relationship">
+                      <Select
+                        aria-label={"Relationship to household head for " + fullName(member)}
+                        value={member.relationshipChoice}
+                        options={member.relationshipChoice === UNSPECIFIED_RELATIONSHIP
+                          ? [...HOUSEHOLD_RELATIONSHIP_OPTIONS, { value: UNSPECIFIED_RELATIONSHIP, label: "Unspecified", disabled: true }]
+                          : HOUSEHOLD_RELATIONSHIP_OPTIONS}
+                        disabled={savingHousehold}
+                        onChange={(relationshipChoice) => updateHouseholdRelationship(member.recipient_id, { relationshipChoice, relationshipDetail: "" })}
+                      />
+                      {mustSpecify && (
+                        <div className="household-relationship-details">
+                          <label htmlFor={detailsId}>Specify relationship</label>
+                          <Input
+                            id={detailsId}
+                            placeholder="Enter relationship"
+                            value={member.relationshipDetail}
+                            maxLength={RELATIONSHIP_MAX_LENGTH}
+                            required
+                            disabled={savingHousehold}
+                            status={invalid ? "error" : undefined}
+                            aria-invalid={invalid || undefined}
+                            aria-describedby={invalid ? detailsId + "-error" : undefined}
+                            onChange={(event) => updateHouseholdRelationship(member.recipient_id, { relationshipDetail: event.target.value })}
+                          />
+                          {invalid && <span id={detailsId + "-error"} role="alert">{RELATIONSHIP_REQUIRED_MESSAGE}</span>}
+                        </div>
+                      )}
+                    </div>
+                    {households[householdVoter?.recipient_id]?.household_id && (
+                      <Button type="link" onClick={() => changeHouseholdHead(member.recipient_id)}>Make head</Button>
+                    )}
+                    {member.recipient_id !== householdVoter?.recipient_id && (
+                      <Button danger type="text" onClick={() => removeHouseholdMember(member.recipient_id)}>Remove</Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </Modal>
 

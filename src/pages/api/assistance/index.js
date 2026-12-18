@@ -31,3 +31,12 @@ export const updateAssistance = (id, data) => requestAssistance("put", id, data)
 export const deleteAssistance = (id) => requestAssistance("delete", id);
 export const getAssistanceVisits = (id, cursor, signal) => requestVisits("get", id, { cursor, signal });
 export const postAssistanceVisit = (id, data) => requestVisits("post", id, { data });
+
+export function getMemberAssistanceHistory(id, cursor, signal) {
+  return axios.get(buildApiUrl(`/bow/voters/${id}/assistance-history`), {
+    params: cursor ? { cursor } : undefined,
+    signal,
+    timeout: 15000,
+    headers: { Authorization: "Bearer " + Cookies.get("accessToken") },
+  });
+}

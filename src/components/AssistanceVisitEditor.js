@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Alert from "antd/lib/alert";
 import Button from "antd/lib/button";
+import Checkbox from "antd/lib/checkbox";
 import Form from "antd/lib/form";
 import InputNumber from "antd/lib/input-number";
 import Modal from "antd/lib/modal";
@@ -13,7 +14,23 @@ import styles from "../styles/HouseholdAssistance.module.css";
 import AssistanceItem from "./AssistanceItem";
 import LocationLoader from "./LocationLoader";
 
-const INITIAL_VALUES = { items: [{ recipient_id: 0 }] };
+const INITIAL_VALUES = { items: [{}] };
+
+function AssistanceRecipients({ options, value = [], onChange, id, ...accessibility }) {
+  const allSelected = value.length === options.length;
+  return (
+    <div id={id} className={styles.recipients} role="group" aria-label="Household members" {...accessibility}>
+      <div className={styles.recipientSummary}>
+        <span aria-live="polite">{value.length} of {options.length} selected</span>
+        <Button size="small" type="text"
+          onClick={() => onChange(allSelected ? [] : options.map((option) => option.value))}>
+          {allSelected ? "Clear selection" : "Select all members"}
+        </Button>
+      </div>
+      <Checkbox.Group options={options} value={value} onChange={onChange} className={styles.recipientOptions} />
+    </div>
+  );
+}
 
 export default function AssistanceVisitEditor({ household, householdName, open, onClose, onSaved, onSessionError }) {
   const [form] = Form.useForm();
@@ -43,28 +60,28 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
   }, [open, draft, attempt, onSessionError]);
 
   const types = (catalog || []).map((type) => ({ value: Number(type.assistance_id), label: type.assistance_name }));
-  const recipients = [
-    { value: 0, label: "Household" },
-    ...household.members.filter(({ profile }) => profile).map((member) => ({
-      value: Number(member.recipient_id), label: fullName(member),
-    })),
-  ];
+  const recipients = household.members.filter(({ profile }) => profile).map((member) => ({
+    value: Number(member.recipient_id),
+    label: fullName(member),
+  }));
+  const memberNames = new Map(recipients.map(({ value, label }) => [value, label]));
 
   const review = ({ items }) => {
     const seen = new Set();
     for (const [index, item] of items.entries()) {
-      const key = `${item.assistance_id}:${item.recipient_id || 0}`;
-      if (seen.has(key)) {
-        form.setFields([{ name: ["items", index, "assistance_id"], errors: ["This type and recipient are already listed."] }]);
-        return;
+      for (const recipientId of item.recipient_ids) {
+        const key = `${item.assistance_id}:${recipientId}`;
+        if (seen.has(key)) {
+          const field = ["items", index, "recipient_ids"];
+          form.setFields([{ name: field, errors: [`${memberNames.get(recipientId)} already has this assistance type in this visit.`] }]);
+          form.scrollToField(field, { block: "nearest" });
+          return;
+        }
+        seen.add(key);
       }
-      seen.add(key);
     }
     setError("");
-    setDraft({
-      request_id: createRequestId(),
-      items: items.map((item) => ({ ...item, recipient_id: item.recipient_id || null })),
-    });
+    setDraft({ request_id: createRequestId(), items });
   };
 
   const save = async () => {
@@ -107,7 +124,7 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
         <Button key="close" onClick={onClose} disabled={saving}>Close</Button>,
         draft && !unconfirmed && <Button key="back" onClick={() => { setDraft(null); setError(""); }} disabled={saving}>Back to edit</Button>,
         <Button key="confirm" type="primary" loading={saving}
-          disabled={!draft && (!types.length || Boolean(catalogError))} onClick={draft ? save : () => form.submit()}>
+          disabled={!draft && (!types.length || !recipients.length || Boolean(catalogError))} onClick={draft ? save : () => form.submit()}>
           {draft ? (unconfirmed ? "Retry save" : "Save visit") : "Review visit"}
         </Button>,
       ]}
@@ -116,15 +133,15 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
       {error && <Alert message={error} type="error" showIcon className={styles.feedback} />}
       {draft ? (
         <ul className={styles.itemList} aria-label="Assistance to be recorded">
-          {draft.items.map((item, index) => (
+          {draft.items.flatMap((item) => item.recipient_ids.map((recipientId) => (
             <AssistanceItem
-              key={index}
+              key={`${item.assistance_id}:${recipientId}`}
               name={types.find(({ value }) => value === item.assistance_id)?.label}
-              recipient={recipients.find(({ value }) => value === (item.recipient_id ?? 0))?.label}
+              recipient={memberNames.get(recipientId)}
               quantity={item.quantity}
               amount={item.amount}
             />
-          ))}
+          )))}
         </ul>
       ) : catalogError ? (
         <Alert type="error" showIcon message={catalogError}
@@ -133,9 +150,12 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
         <LocationLoader inline label="Loading assistance types" />
       ) : !types.length ? (
         <Alert type="info" showIcon message="There are no active assistance types in the catalog." />
+      ) : !recipients.length ? (
+        <Alert type="info" showIcon message="There are no household members available to select." />
       ) : null}
       <Form form={form} layout="vertical" initialValues={INITIAL_VALUES} onFinish={review}
-        hidden={Boolean(draft) || !types.length || Boolean(catalogError)}>
+        scrollToFirstError={{ block: "nearest" }}
+        hidden={Boolean(draft) || !types.length || !recipients.length || Boolean(catalogError)}>
         <Form.List name="items">
           {(fields, { add, remove }) => (
             <>
@@ -146,15 +166,16 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
                     rules={[{ required: true, message: "Select an assistance type." }]}>
                     <Select showSearch optionFilterProp="label" options={types} placeholder="Select assistance" />
                   </Form.Item>
-                  <Form.Item label="Recipient" name={[field.name, "recipient_id"]}>
-                    <Select showSearch optionFilterProp="label" options={recipients} />
+                  <Form.Item label="Household members" name={[field.name, "recipient_ids"]}
+                    rules={[{ required: true, type: "array", min: 1, message: "Select at least one household member." }]}>
+                    <AssistanceRecipients options={recipients} />
                   </Form.Item>
                   <div className={styles.lineValues}>
-                    <Form.Item label="Quantity (optional)" name={[field.name, "quantity"]}
+                    <Form.Item label="Quantity per member (optional)" name={[field.name, "quantity"]}
                       rules={[{ type: "integer", min: 1, max: 1000000, message: "Enter a whole quantity greater than zero." }]}>
                       <InputNumber controls={false} min={1} max={1000000} className={styles.numberInput} />
                     </Form.Item>
-                    <Form.Item label="Amount in pesos (optional)" name={[field.name, "amount"]}
+                    <Form.Item label="Amount per member (PHP, optional)" name={[field.name, "amount"]}
                       rules={[{ pattern: /^\d+(\.\d{1,2})?$/, message: "Enter up to two decimal places." }]}>
                       <InputNumber controls={false} stringMode min="0.01" max="9999999999.99" className={styles.numberInput} />
                     </Form.Item>
@@ -163,7 +184,7 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
                     aria-label={`Remove item ${index + 1}`}>Remove item</Button>}
                 </fieldset>
               ))}
-              <Button onClick={() => add({ recipient_id: 0 })} disabled={fields.length >= 20}>Add another item</Button>
+              <Button onClick={() => add({})} disabled={fields.length >= 20}>Add another item</Button>
             </>
           )}
         </Form.List>

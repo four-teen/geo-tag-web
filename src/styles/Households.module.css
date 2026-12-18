@@ -84,6 +84,27 @@
   margin-bottom: 0.75rem;
 }
 
+.directorySearch {
+  display: flex;
+  gap: 0.5rem;
+  width: min(100%, 36rem);
+  margin-bottom: 0.75rem;
+}
+
+.directorySearch > * {
+  min-height: 44px;
+}
+
+.directorySearch > :global(.ant-input-affix-wrapper) {
+  min-width: 0;
+}
+
+.resultCount {
+  margin: 0 0 0.6rem;
+  color: #52667d;
+  font-size: 0.85rem;
+}
+
 .printSelection {
   color: #52667d;
   font-size: 0.8rem;
@@ -137,6 +158,24 @@
 
 .identity {
   min-width: 0;
+}
+
+.headName {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.headName > span,
+.headName > small {
+  color: #52667d;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.headName > small {
+  color: #20645a;
+  font-weight: 650;
 }
 
 .identity h3,
@@ -315,6 +354,14 @@
   justify-content: space-between;
   gap: 0.4rem 0.8rem;
   margin-bottom: 0.6rem;
+}
+
+.memberDetailsIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 0.35rem 0.6rem;
 }
 
 .memberDetailsHeader h3 {

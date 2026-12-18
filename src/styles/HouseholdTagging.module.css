@@ -1,0 +1,45 @@
+.report {
+  min-width: 0;
+}
+
+.report form {
+  margin-bottom: 0.75rem;
+}
+
+.cell {
+  display: grid;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+.cell a,
+.actor {
+  color: #0b315d;
+  font-weight: 650;
+}
+
+.cell time,
+.cell > span:not(.actor),
+.muted,
+.note {
+  color: #52667d;
+  font-size: 0.82rem;
+}
+
+.earlierSave {
+  margin-top: 0.2rem;
+}
+
+.staffLink {
+  justify-self: start;
+  height: auto;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  font-weight: 650;
+}
+
+.validation {
+  margin-top: 0.65rem;
+  color: #a62624;
+}

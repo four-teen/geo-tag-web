@@ -105,6 +105,78 @@
   accent-color: #136f63;
 }
 
+.searchLabel {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: #24415e;
+  font-weight: 650;
+}
+
+.searchForm,
+.searchPagination {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.searchForm > :first-child {
+  min-width: 0;
+}
+
+.searchFeedback {
+  color: #52667d;
+  font-size: 0.85rem;
+}
+
+.searchFeedback:not(:empty) {
+  margin-top: 0.7rem;
+}
+
+.searchResults {
+  max-height: 45vh;
+  max-height: 45dvh;
+  margin: 0.85rem 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-block: 1px solid #e3eaf0;
+}
+
+.searchResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.7rem 0.15rem;
+}
+
+.searchResult + .searchResult {
+  border-top: 1px solid #e3eaf0;
+}
+
+.searchIdentity {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 10rem;
+  overflow-wrap: anywhere;
+}
+
+.searchIdentity strong {
+  color: #0b315d;
+}
+
+.searchIdentity span,
+.searchUnmapped,
+.searchPagination span {
+  color: #52667d;
+  font-size: 0.78rem;
+}
+
+.searchPagination {
+  justify-content: space-between;
+}
+
 .layerStatus {
   padding: 0.4rem 0.9rem;
   color: #52667d;

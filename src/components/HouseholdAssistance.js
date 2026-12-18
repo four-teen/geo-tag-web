@@ -5,6 +5,7 @@ import Button from "antd/lib/button";
 import PlusOutlined from "@ant-design/icons/PlusOutlined";
 import { getAssistanceVisits } from "../pages/api/assistance";
 import { extractApiErrorMessage } from "../utils/api";
+import { assistanceDate, assistanceTime, groupAssistanceByDate } from "../utils/assistanceDisplay";
 import { fullName } from "../utils/voterDisplay";
 import styles from "../styles/HouseholdAssistance.module.css";
 import AssistanceItem from "./AssistanceItem";
@@ -19,16 +20,8 @@ const AssistanceVisitEditor = dynamic(() => import("./AssistanceVisitEditor"), {
   ),
 });
 
-const manilaDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "Asia/Manila" });
-const manilaTime = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" });
-
 function VisitHistory({ visits }) {
-  const dates = new Map();
-  for (const visit of visits) {
-    const date = manilaDate.format(new Date(visit.recorded_at));
-    if (!dates.has(date)) dates.set(date, []);
-    dates.get(date).push(visit);
-  }
+  const dates = groupAssistanceByDate(visits);
 
   return (
     <div className={styles.dates}>
@@ -38,7 +31,7 @@ function VisitHistory({ visits }) {
           {day.map((visit) => (
             <div className={styles.visit} key={visit.id}>
               <div className={styles.visitHeader}>
-                <time dateTime={visit.recorded_at}>{manilaTime.format(new Date(visit.recorded_at))}</time>
+                <time dateTime={visit.recorded_at}>{assistanceTime(visit.recorded_at)}</time>
                 <span>Recorded by {visit.recorded_by_name}</span>
               </div>
               <ul className={styles.itemList}>
@@ -53,7 +46,7 @@ function VisitHistory({ visits }) {
   );
 }
 
-export default function HouseholdAssistance({ household, onSessionError, children }) {
+export default function HouseholdAssistance({ household, onSessionError, onVisitSaved, children }) {
   const id = household.household_id;
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -93,11 +86,12 @@ export default function HouseholdAssistance({ household, onSessionError, childre
   }, [loadHistory]);
 
   const visits = history?.data ?? [];
-  const latest = visits.length ? new Date(visits[0].recorded_at) : null;
+  const latest = visits[0]?.recorded_at;
   const visitSaved = (visit) => {
     setHistory((previous) => ({ ...previous, data: [visit, ...previous.data.filter(({ id }) => id !== visit.id)] }));
     setEditor(false);
     setConfirmation("Assistance recorded.");
+    onVisitSaved(visit.id);
   };
 
   return (
@@ -105,7 +99,7 @@ export default function HouseholdAssistance({ household, onSessionError, childre
       <div className={styles.toolbar}>
         <div>
           <strong>Last assistance</strong>
-          <span>{latest ? `${manilaDate.format(latest)} · ${manilaTime.format(latest)}`
+          <span>{latest ? `${assistanceDate(latest)} · ${assistanceTime(latest)}`
             : history ? "No visits recorded" : error ? "History unavailable" : "Checking history…"}</span>
         </div>
         {history?.can_record && (

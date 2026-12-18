@@ -61,8 +61,10 @@
   border-top: 1px solid var(--registry-border);
 }
 
-.history h3,
-.dateCard h4 {
+.history > h3,
+.history > h4,
+.dateCard > h4,
+.dateCard > h5 {
   margin: 0;
   color: #0b315d;
   font-weight: 700;
@@ -80,7 +82,8 @@
   border-radius: 8px;
 }
 
-.dateCard h4 {
+.dateCard > h4,
+.dateCard > h5 {
   padding: .6rem .85rem;
   background: #edf4fa;
   font-size: .9rem;
@@ -123,8 +126,29 @@
   overflow-wrap: anywhere;
 }
 
-.item span {
+.itemHeading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .15rem .75rem;
+}
+
+.item span,
+.itemHeading time {
   color: #52667d;
+}
+
+.memberItems {
+  gap: 0;
+}
+
+.memberItems > .item {
+  padding: .65rem .85rem;
+}
+
+.memberItems > .item + .item {
+  border-top: 1px solid #e3eaf1;
 }
 
 .editor :global(.ant-modal-content) {
@@ -180,6 +204,49 @@
 
 .lineEditor :global(.ant-form-item) {
   margin-bottom: .65rem;
+}
+
+.recipients {
+  overflow: hidden;
+  border: 1px solid #dae5ef;
+  border-radius: 8px;
+}
+
+.recipientSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .2rem .75rem;
+  padding: .25rem .65rem;
+  background: #edf4fa;
+  color: #38506b;
+  font-size: .8rem;
+}
+
+.recipientSummary button {
+  min-height: 36px;
+  color: #0b517e;
+  font-weight: 650;
+}
+
+.recipients .recipientOptions {
+  display: grid;
+  max-height: 12rem;
+  padding: .15rem .7rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.recipientOptions :global(.ant-checkbox-wrapper) {
+  align-items: center;
+  min-height: 42px;
+  padding: .25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.recipientOptions :global(.ant-checkbox-wrapper) + :global(.ant-checkbox-wrapper) {
+  border-top: 1px solid #edf2f7;
 }
 
 .lineValues {

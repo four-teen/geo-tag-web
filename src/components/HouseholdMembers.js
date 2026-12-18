@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Avatar from "antd/lib/avatar";
 import Button from "antd/lib/button";
+import DeceasedTag from "./DeceasedTag";
+import MemberAssistanceHistory from "./MemberAssistanceHistory";
 import { displayValue, fmtDate, fullName, storedImageUrl, toProperText, toUpperText, voterInitials } from "../utils/voterDisplay";
 import styles from "../styles/Households.module.css";
 
@@ -26,6 +28,7 @@ function MemberProfile({ member, detailsId, selected, onSelect, showSummary }) {
         <div>
           <h3>{name}</h3>
           <p className={member.is_head ? styles.headLabel : styles.relationship}>{member.relationship_to_head}</p>
+          <DeceasedTag isDeceased={member.is_deceased} />
         </div>
       </div>
       {showSummary && member.profile && <MemberFields member={member} summary />}
@@ -76,7 +79,7 @@ function MemberFields({ member, summary = false }) {
   );
 }
 
-export default function HouseholdMembers({ members, showSummary = false, listClassName }) {
+export default function HouseholdMembers({ members, showSummary = false, listClassName, onSessionError, assistanceRefreshKey }) {
   const [selectedId, setSelectedId] = useState(null);
   const detailsId = useId();
   const headingId = useId();
@@ -120,10 +123,15 @@ export default function HouseholdMembers({ members, showSummary = false, listCla
         {selected && (
           <>
             <div className={styles.memberDetailsHeader}>
-              <h3 id={headingId}>{fullName(selected)}</h3>
+              <div className={styles.memberDetailsIdentity}>
+                <h3 id={headingId}>{fullName(selected)}</h3>
+                <DeceasedTag isDeceased={selected.is_deceased} />
+              </div>
               <Button size="small" onClick={closeDetails}>Close details</Button>
             </div>
             <MemberFields member={selected} />
+            <MemberAssistanceHistory key={selected.recipient_id} recipientId={selected.recipient_id}
+              refreshKey={assistanceRefreshKey} onSessionError={onSessionError} />
           </>
         )}
       </section>
