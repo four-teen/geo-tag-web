@@ -34,6 +34,7 @@ export default function QrReaderPage() {
   const [scan, setScan] = useState(null);
   const [result, setResult] = useState(null);
   const [helpOpen, setHelpOpen] = useState(null);
+  const [latestRecordedVisitId, setLatestRecordedVisitId] = useState(null);
   const resultHeading = useRef(null);
 
   useEffect(() => {
@@ -115,9 +116,11 @@ export default function QrReaderPage() {
             {!outcome ? <LocationLoader compact label="Loading household members" /> : outcome.error ? (
               <Alert type="error" message={outcome.error} showIcon />
             ) : (
-              <HouseholdAssistance key={scan.householdId} household={outcome.household} onSessionError={onSessionError}>
+              <HouseholdAssistance key={scan.householdId} household={outcome.household} onSessionError={onSessionError}
+                onVisitSaved={setLatestRecordedVisitId}>
                 {members.length
-                  ? <HouseholdMembers members={members} showSummary listClassName={styles.entrance} />
+                  ? <HouseholdMembers members={members} showSummary listClassName={styles.entrance}
+                    onSessionError={onSessionError} assistanceRefreshKey={latestRecordedVisitId} />
                   : <Empty description="No household members are available." />}
               </HouseholdAssistance>
             )}

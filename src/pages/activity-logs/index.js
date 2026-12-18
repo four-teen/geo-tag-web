@@ -1,4 +1,5 @@
 import Head from "next/head";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import {
@@ -9,7 +10,7 @@ import {
   SearchOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { Button, DatePicker, Empty, Input, Select, Table, Tag } from "antd";
+import { Button, DatePicker, Empty, Input, Select, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import moment from "moment-timezone";
 import { toast } from "react-toastify";
@@ -19,6 +20,10 @@ import LocationLoader from "../../components/LocationLoader";
 import { Auth } from "../api/auth";
 import { getStaffActivityLogs } from "../api/activity-logs";
 import { extractApiErrorMessage } from "../../utils/api";
+
+const HouseholdTaggingReport = dynamic(() => import("../../components/HouseholdTaggingReport"), {
+  loading: () => <LocationLoader inline label="Opening household tagging" />,
+});
 
 const MANILA_TIMEZONE = "Asia/Manila";
 const DEFAULT_FILTERS = {
@@ -102,6 +107,8 @@ const formatTimestamp = (value) => {
 
 export default function StaffActivityLogPage() {
   const router = useRouter();
+  const showTagging = router.query.view === "household-tagging";
+  const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -192,14 +199,15 @@ export default function StaffActivityLogPage() {
         return;
       }
 
-      await loadLogs();
+      setAuthorized(true);
+      if (!showTagging) await loadLogs();
     };
 
     if (router.isReady) authorize();
     return () => {
       mounted = false;
     };
-  }, [loadLogs, router]);
+  }, [loadLogs, router, showTagging]);
 
   const summaryCards = useMemo(() => ([
     {
@@ -319,16 +327,17 @@ export default function StaffActivityLogPage() {
   return (
     <Layout>
       <Head>
-        <title>Staff Activity Log</title>
+        <title>{showTagging ? "Household Tagging" : "Staff Activity Log"}</title>
       </Head>
 
       <main className="dashboard-page activity-log-page">
         <header className="dashboard-header">
           <div>
             <p className="dashboard-eyebrow">Administrator review</p>
-            <h1>Staff activity log</h1>
+            <h1>{showTagging ? "Household tagging" : "Staff activity log"}</h1>
             <p className="dashboard-description">
-              Review who logged in, which pages were accessed, what actions were performed, and the exact recorded time.
+              {showTagging ? "Review who created households, tagged their locations, and corrected their map pins."
+                : "Review who logged in, which pages were accessed, what actions were performed, and the exact recorded time."}
             </p>
           </div>
           <div className="dashboard-live-badge">
@@ -337,7 +346,15 @@ export default function StaffActivityLogPage() {
           </div>
         </header>
 
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Activity summary">
+        {authorized && <Tabs activeKey={showTagging ? "household-tagging" : "activity"}
+          items={[{ key: "activity", label: "Activity log" }, { key: "household-tagging", label: "Household tagging" }]}
+          onChange={(key) => void router.replace({
+            pathname: router.pathname, query: key === "activity" ? {} : { view: key },
+          }, undefined, { shallow: true, scroll: false })} />}
+        {!authorized && <LocationLoader inline label="Opening staff activity" />}
+        {authorized && showTagging && <HouseholdTaggingReport onSessionError={unauthorized} />}
+
+        {authorized && !showTagging && <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Activity summary">
           {summaryCards.map((item) => (
             <article key={item.label} className="dashboard-kpi">
               <div className="flex items-start justify-between gap-4">
@@ -348,9 +365,9 @@ export default function StaffActivityLogPage() {
               <p className="dashboard-kpi-description">{item.description}</p>
             </article>
           ))}
-        </section>
+        </section>}
 
-        <section className="dashboard-card activity-log-filter-card">
+        {authorized && !showTagging && <section className="dashboard-card activity-log-filter-card">
           <div className="dashboard-section-heading">
             <div>
               <p className="dashboard-section-kicker">Required filters</p>
@@ -450,9 +467,9 @@ export default function StaffActivityLogPage() {
             <Button onClick={resetFilters}>Reset</Button>
             <Button type="primary" icon={<SearchOutlined />} onClick={applyFilters}>Apply filters</Button>
           </div>
-        </section>
+        </section>}
 
-        <section className="dashboard-card activity-log-table-card">
+        {authorized && !showTagging && <section className="dashboard-card activity-log-table-card">
           <div className="dashboard-section-heading">
             <div>
               <p className="dashboard-section-kicker">Chronological review</p>
@@ -488,7 +505,7 @@ export default function StaffActivityLogPage() {
               }}
             />
           )}
-        </section>
+        </section>}
       </main>
     </Layout>
   );

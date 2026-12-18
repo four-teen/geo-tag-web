@@ -13,9 +13,11 @@ import { fullName } from "../utils/voterDisplay";
 import { HOUSEHOLDS_PATH } from "../utils/householdRoutes";
 import styles from "../styles/VoterMap.module.css";
 import LocationLoader from "./LocationLoader";
+import VoterMapSearch from "./VoterMapSearch";
 
 const VIEW_PADDING = [24, 24];
 const MARKERS_PER_FRAME = 600;
+const HOUSEHOLD_FOCUS_ZOOM = 16;
 const BARANGAY_COLORS = [
   "#ade0ca", "#f4ce8e", "#a9c9f3", "#f1b2b1", "#c7df91", "#cfb9e8",
   "#f4b989", "#a6dcd9", "#edb8d8", "#c9cfa3", "#aebde6", "#eedc94",
@@ -145,6 +147,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const [locality, setLocality] = useState("");
+  const [focus, setFocus] = useState(null);
   const [showRoads, setShowRoads] = useState(false);
   const barangays = useMapLayer(loadBarangays, locality || null);
   const roads = useMapLayer(loadSultanKudaratRoads, showRoads ? locality : null);
@@ -163,11 +166,23 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     longitude !== null && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0)), [locations]);
   const provinceLocations = useMemo(() => coordinateLocations.filter(({ latitude, longitude }) =>
     isInSultanKudarat(latitude, longitude)), [coordinateLocations]);
+  const householdPins = useMemo(() => {
+    const pins = new Map();
+    for (const point of coordinateLocations) {
+      if (point.kind !== "household") continue;
+      for (const { recipient_id } of point.members) pins.set(Number(recipient_id), point);
+    }
+    return pins;
+  }, [coordinateLocations]);
   const visibleLocations = useMemo(() => {
     if (!selectedGeometry) return provinceLocations;
     const contains = createBoundaryFilter(selectedGeometry);
     return coordinateLocations.filter(({ latitude, longitude }) => contains(latitude, longitude));
   }, [coordinateLocations, provinceLocations, selectedGeometry]);
+  const outsideFocus = !locality && focus && !isInSultanKudarat(focus.point.latitude, focus.point.longitude)
+    ? focus.point : null;
+  const markerLocations = useMemo(() => outsideFocus ? [...visibleLocations, outsideFocus] : visibleLocations,
+    [outsideFocus, visibleLocations]);
   const visibleHouseholds = visibleLocations.filter(({ kind }) => kind === "household").length;
   const visibleVoterCount = visibleLocations.reduce((sum, point) => sum + (point.members?.length ?? 1), 0);
 
@@ -201,7 +216,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       },
     }).addTo(map);
     mapRef.current = {
-      map, areaLayer, roadLayer, roadRenderer, clusterLayer, bounds: null,
+      map, areaLayer, roadLayer, roadRenderer, clusterLayer, householdMarkers: new Map(), bounds: null,
     };
 
     const observer = typeof ResizeObserver === "function"
@@ -254,7 +269,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
           style: { color: "#86a49f", weight: 1, fillColor: "#e3efeb", fillOpacity: 0.76 },
           onEachFeature({ properties }, layer) {
             layer.bindTooltip(textLabel(properties.name), { sticky: true, className: styles.placeLabel });
-            layer.on("click", () => setLocality(properties.psgc));
+            layer.on("click", () => { setFocus(null); setLocality(properties.psgc); });
           },
         }).addTo(view.areaLayer);
       }
@@ -282,7 +297,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   }, [roadData]);
 
   useEffect(() => {
-    const { clusterLayer } = mapRef.current;
+    const { clusterLayer, householdMarkers } = mapRef.current;
     const iconOptions = {
       iconUrl: pinImage.src,
       iconRetinaUrl: pinRetinaImage.src,
@@ -296,7 +311,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     let frame;
 
     function addMarkers() {
-      const batch = visibleLocations.slice(cursor, cursor + MARKERS_PER_FRAME);
+      const batch = markerLocations.slice(cursor, cursor + MARKERS_PER_FRAME);
       clusterLayer.addLayers(batch.map((point) => {
         const household = point.kind === "household";
         const head = point.members?.find((member) => member.is_head);
@@ -311,23 +326,60 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
             className: styles.placeLabel, direction: "top", offset: [0, -36],
           });
         }
+        if (household) householdMarkers.set(point.household_id, marker);
         return marker;
       }));
+      clusterLayer.fire("residencepinsadded");
       cursor += batch.length;
-      if (cursor < visibleLocations.length) frame = requestAnimationFrame(addMarkers);
+      if (cursor < markerLocations.length) frame = requestAnimationFrame(addMarkers);
     }
 
     addMarkers();
     return () => {
       cancelAnimationFrame(frame);
       clusterLayer.clearLayers();
+      householdMarkers.clear();
     };
-  }, [visibleLocations, findBarangays]);
+  }, [markerLocations, findBarangays]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const { map, bounds, clusterLayer, householdMarkers } = mapRef.current;
+    let active = true;
+
+    function showPin() {
+      const marker = householdMarkers.get(focus.point.household_id);
+      if (!marker) return;
+      clusterLayer.off("residencepinsadded", showPin);
+      if (outsideFocus) map.setMaxBounds(null);
+      else if (!map.options.maxBounds) map.setMaxBounds(bounds.pad(0.15));
+      map.setView(marker.getLatLng(), Math.max(map.getZoom(), HOUSEHOLD_FOCUS_ZOOM), { animate: false });
+      clusterLayer.zoomToShowLayer(marker, () => {
+        if (!active) return;
+        marker.openPopup();
+        map.getContainer().scrollIntoView({ block: "nearest" });
+        map.getContainer().focus({ preventScroll: true });
+      });
+    }
+
+    clusterLayer.on("residencepinsadded", showPin);
+    showPin();
+    return () => {
+      active = false;
+      clusterLayer.off("residencepinsadded", showPin);
+    };
+  }, [focus, markerLocations, outsideFocus, findBarangays]);
 
   const outsideProvince = coordinateLocations.length - provinceLocations.length;
   const { attribution, year, sourceUrl, license, licenseUrl } = barangayData?.source ?? boundaries.source;
 
+  function locateHousehold(point) {
+    if (locality && !visibleLocations.includes(point)) setLocality("");
+    setFocus({ point });
+  }
+
   function resetView() {
+    setFocus(null);
     if (locality) {
       setLocality("");
       return;
@@ -367,7 +419,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
         <div className={styles.toolbar}>
           <label className={styles.locality}>
             <span>Municipality or city</span>
-            <select value={locality} onChange={(event) => setLocality(event.target.value)}>
+            <select value={locality} onChange={(event) => { setFocus(null); setLocality(event.target.value); }}>
               <option value="">Whole province</option>
               {boundaries.localities.features.map(({ properties }) => (
                 <option key={properties.psgc} value={properties.psgc}>{properties.name}</option>
@@ -380,6 +432,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
               Show roads
             </label>
             <Button icon={<AimOutlined />} onClick={resetView}>Reset view</Button>
+            <VoterMapSearch householdPins={householdPins} onLocate={locateHousehold} />
           </div>
         </div>
 

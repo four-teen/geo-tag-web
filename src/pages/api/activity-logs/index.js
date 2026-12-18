@@ -14,3 +14,12 @@ export async function getStaffActivityLogs(params = {}) {
     params,
   });
 }
+
+export function getHouseholdTagging(section, params, signal) {
+  return axios.get(buildApiUrl(`/admin/household-tagging/${section}`), {
+    headers: authHeaders(),
+    params,
+    signal,
+    timeout: 15000,
+  });
+}

@@ -74,7 +74,8 @@ export default function HouseholdDetailsModal({
               onResidenceSaved?.(householdId, location);
             }}
           />
-          {members.length ? <HouseholdMembers key={householdId} members={members} /> : <Empty description="No household members found" />}
+          {members.length ? <HouseholdMembers key={householdId} members={members} onSessionError={onSessionError} />
+            : <Empty description="No household members found" />}
         </>
       )}
     </Modal>

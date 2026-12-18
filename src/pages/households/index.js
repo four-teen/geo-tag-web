@@ -2,8 +2,8 @@ import Head from "next/head";
 import Link from "next/link";
 import Router, { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Avatar, Button, Checkbox, Empty, Pagination, Popover } from "antd";
-import { DownloadOutlined, HomeOutlined, PrinterOutlined, QrcodeOutlined, TeamOutlined } from "@ant-design/icons";
+import { Alert, Avatar, Button, Checkbox, Empty, Input, Pagination, Popover } from "antd";
+import { DownloadOutlined, HomeOutlined, PrinterOutlined, QrcodeOutlined, SearchOutlined, TeamOutlined } from "@ant-design/icons";
 import Cookies from "js-cookie";
 import QRCode from "react-qr-code";
 import Layout from "../layouts";
@@ -141,7 +141,11 @@ function HouseholdHead({ head, onSelect, selectedForPrint, onTogglePrint, printi
         <Avatar className={styles.avatar} size={44} src={storedImageUrl(head, "profile_picture") || undefined}>
           {voterInitials(head)}
         </Avatar>
-        <h3>{name}</h3>
+        <div className={styles.headName}>
+          <h3>{name}</h3>
+          <span>{[`Household #${head.household_id}`, head.barangay_name].filter(Boolean).join(" · ")}</span>
+          {head.matching_member && <small>Matching member · {fullName(head.matching_member)}</small>}
+        </div>
       </div>
       <div className={styles.actions}>
         <Button
@@ -168,8 +172,11 @@ export default function HouseholdsPage() {
   const printer = useBluetoothPrinter();
   const householdId = getHouseholdId(router.query.household);
   const [ready, setReady] = useState(false);
-  const [page, setPage] = useState(1);
+  const [{ page, search }, setQuery] = useState({ page: 1, search: "" });
+  const [searchInput, setSearchInput] = useState("");
   const [directory, setDirectory] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState(() => new Set());
   const [printLoading, setPrintLoading] = useState(false);
   const [printRecords, setPrintRecords] = useState(null);
@@ -177,7 +184,8 @@ export default function HouseholdsPage() {
   const printRequest = useRef(null);
   useEffect(() => () => printRequest.current?.abort(), []);
 
-  const pageIds = directory?.page === page ? directory.heads.map((head) => head.household_id) : [];
+  const results = directory?.page === page && directory.search === search ? directory : null;
+  const pageIds = results?.heads.map((head) => head.household_id) ?? [];
   const selectedOnPage = pageIds.filter((id) => selected.has(id)).length;
   const printing = printLoading || Boolean(printRecords);
   const togglePrint = (ids, checked) => {
@@ -231,27 +239,32 @@ export default function HouseholdsPage() {
   useEffect(() => {
     if (!ready) return;
     const request = new AbortController();
-    getHouseholds({ page, per_page: PAGE_SIZE }, request.signal)
+    const params = { page, per_page: PAGE_SIZE };
+    if (search) Object.assign(params, { search, search_members: 1 });
+    getHouseholds(params, request.signal)
       .then(({ data }) => {
         if (request.signal.aborted) return;
-        setDirectory({ page, heads: data.data, total: data.pagination.total, totalVoters: data.total_voters });
+        setDirectory({ page, search, heads: data.data, total: data.pagination.total });
+        if (!search) setSummary({ total: data.pagination.total, totalVoters: data.total_voters });
       })
       .catch((error) => {
         if (request.signal.aborted || redirectForSession(error)) return;
-        setDirectory((current) => ({
-          ...current,
-          page,
-          heads: [],
+        setDirectory({
+          page, search, heads: [],
           error: extractApiErrorMessage(error, "Unable to load households."),
-        }));
+        });
       });
     return () => request.abort();
-  }, [ready, page]);
+  }, [ready, page, search, retry]);
 
   const totals = [
-    { label: "Total households", value: directory?.total, icon: <HomeOutlined /> },
-    { label: "Voters in households", value: directory?.totalVoters, icon: <TeamOutlined /> },
+    { label: "Total households", value: summary?.total, icon: <HomeOutlined /> },
+    { label: "Voters in households", value: summary?.totalVoters, icon: <TeamOutlined /> },
   ];
+  const updateSearch = (value) => {
+    const nextSearch = value.trim();
+    if (page !== 1 || search !== nextSearch) setQuery({ page: 1, search: nextSearch });
+  };
   const selectHousehold = (id) => {
     void router.push(householdLocation(HOUSEHOLDS_PATH, id), undefined, MODAL_NAVIGATION);
   };
@@ -265,7 +278,7 @@ export default function HouseholdsPage() {
       <main className="voter-registry-page">
         <header>
           <h1 className={styles.title}>Households</h1>
-          <div className={styles.summaryCard} role="group" aria-label="Household totals" aria-busy={!directory}>
+          <div className={styles.summaryCard} role="group" aria-label="Household totals" aria-busy={!search && !summary && !results?.error}>
             {totals.map(({ label, value, icon }) => (
               <div key={label} className={styles.metric}>
                 <span className={styles.metricIcon} aria-hidden="true">{icon}</span>
@@ -294,29 +307,49 @@ export default function HouseholdsPage() {
                 loading={printing} onClick={preparePrint}>Print A4 QR sheets</Button>
             </div>
           </div>
+          <form className={styles.directorySearch} role="search" aria-label="Household directory"
+            onSubmit={(event) => { event.preventDefault(); updateSearch(searchInput); }}>
+            <Input size="large" allowClear maxLength={100} value={searchInput}
+              aria-label="Search by household head, member name or household number"
+              placeholder="Head or member name, or household number"
+              onChange={(event) => {
+                const value = event.target.value;
+                setSearchInput(value);
+                if (!value && search) updateSearch("");
+              }} />
+            <Button type="primary" size="large" icon={<SearchOutlined />} htmlType="submit" disabled={!ready}>Search</Button>
+          </form>
+          {search && results?.total > 0 && (
+            <p className={styles.resultCount} role="status">
+              {results.total.toLocaleString()} {results.total === 1 ? "matching household" : "matching households"}
+            </p>
+          )}
           {printError && <Alert type="error" message={printError} showIcon className={styles.printError} />}
-          {directory?.page !== page ? (
-            <LocationLoader label="Loading households" />
-          ) : directory.error ? (
-            <Alert type="error" message={directory.error} showIcon />
-          ) : directory.heads.length ? (
+          {!results ? (
+            <LocationLoader label={search ? "Searching households" : "Loading households"} />
+          ) : results.error ? (
+            <Alert type="error" message={results.error} showIcon action={<Button onClick={() => {
+              setDirectory(null);
+              setRetry((attempt) => attempt + 1);
+            }}>Retry</Button>} />
+          ) : results.heads.length ? (
             <ul className={styles.headList}>
-              {directory.heads.map((entry) => (
+              {results.heads.map((entry) => (
                 <HouseholdHead key={entry.household_id} head={entry} onSelect={selectHousehold}
                   selectedForPrint={selected.has(entry.household_id)} onTogglePrint={togglePrint} printing={printing} printer={printer} />
               ))}
             </ul>
           ) : (
-            <div className={styles.state}><Empty description="No households found" /></div>
+            <div className={styles.state}><Empty description={search ? "No households match this search" : "No households found"} /></div>
           )}
 
-          {directory?.total > PAGE_SIZE && (
+          {results?.total > PAGE_SIZE && (
             <Pagination
               className={styles.pagination}
               current={page}
               pageSize={PAGE_SIZE}
-              total={directory.total}
-              onChange={setPage}
+              total={results.total}
+              onChange={(nextPage) => setQuery({ page: nextPage, search })}
               showSizeChanger={false}
             />
           )}

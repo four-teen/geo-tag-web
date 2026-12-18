@@ -2801,6 +2801,19 @@ table, th, td {
   letter-spacing: 0.06em;
 }
 
+.voter-deceased-tag {
+  display: inline-block;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background-color: #f3e8fa;
+  color: #63317a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
 .voter-record-status--active {
   color: #047857;
   background: #dcfce7;
@@ -3291,6 +3304,13 @@ table, th, td {
   font-size: 0.73rem;
 }
 
+.voter-household-member-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+}
+
 .voter-household-member:first-child {
   padding-top: 0;
   border-top: 0;
@@ -3345,11 +3365,33 @@ table, th, td {
 }
 
 .household-member-actions {
+  align-items: flex-start;
   gap: 0.35rem;
 }
 
-.household-member-actions .ant-select {
-  min-width: 180px;
+.household-relationship {
+  width: 180px;
+  min-width: 0;
+}
+
+.household-relationship .ant-select {
+  width: 100%;
+}
+
+.household-relationship-details {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+}
+
+.household-relationship-details label {
+  color: #173b61;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.household-relationship-details [role="alert"] {
+  color: #a6242e;
 }
 
 .household-head-label {
@@ -3368,9 +3410,8 @@ table, th, td {
     width: 100%;
   }
 
-  .household-member-actions .ant-select {
-    flex: 1;
-    min-width: 0;
+  .household-relationship {
+    flex: 1 1 9rem;
   }
 }
 
@@ -3790,6 +3831,11 @@ table, th, td {
   font-weight: 650;
 }
 
+.voter-form-input-with-choice > .ant-checkbox-wrapper {
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+}
+
 .voter-form .ant-input,
 .voter-form .ant-input-number,
 .voter-form .ant-select-selector {
@@ -4022,6 +4068,11 @@ table, th, td {
   padding-bottom: 0.9rem;
 }
 
+.voter-form .voter-form-photo-grid > .ant-form-item {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
 .voter-form-photo-card {
   min-width: 0;
   padding: 0.9rem;
@@ -4069,15 +4120,53 @@ table, th, td {
   line-height: 1.4;
 }
 
-.voter-form-photo-card .ant-form-item {
+.voter-form-photo-card input[type="file"][hidden] {
+  display: none;
+}
+
+.voter-form-photo-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
 
-.voter-form-photo-card .ant-upload-wrapper,
-.voter-form-photo-card .ant-upload-select,
-.voter-form-photo-card .ant-upload-select .ant-btn {
-  display: block;
+.voter-form-photo-actions .ant-btn {
+  min-height: 40px;
+}
+
+.voter-form-photo-status {
+  margin: 0;
+  color: #52667d;
+  font-size: 0.75rem;
+}
+
+.voter-form-photo-card > .voter-form-photo-status {
+  margin-bottom: 0.5rem;
+}
+
+.voter-photo-camera {
+  display: grid;
+  gap: 0.65rem;
+  text-align: center;
+}
+
+.voter-photo-camera video {
   width: 100%;
+  max-height: 55vh;
+  aspect-ratio: 4 / 3;
+  background: #101d2c;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.voter-photo-camera p {
+  margin: 0;
+  color: #52667d;
+}
+
+.voter-photo-camera p[role="alert"] {
+  color: #a6242e;
 }
 
 .voter-form-photo-preview,
@@ -4097,7 +4186,7 @@ table, th, td {
   display: block;
   border: 1px solid #d4dee8;
   border-radius: 8px;
-  object-fit: cover;
+  object-fit: contain;
   background: #edf2f7;
 }
 
