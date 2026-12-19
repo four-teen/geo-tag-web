@@ -168,6 +168,9 @@ export default function VotersPage() {
   const listRequest = useRef(null);
   const barangaysLoaded = useRef(false);
   const formOptionsRequest = useRef(null);
+  const pendingHouseholdRemoval = useRef(null);
+
+  useEffect(() => () => pendingHouseholdRemoval.current?.abort(), []);
 
   const selectedBarangayFilterId = useMemo(() => toFilterLocationId(barangayId), [barangayId]);
   const selectedPurokFilterId = useMemo(() => toFilterLocationId(purokId), [purokId]);
@@ -611,11 +614,39 @@ export default function VotersPage() {
     )));
   };
 
-  const removeHouseholdMember = (recipientId) => {
-    setHouseholdMembers((current) => current.filter((member) => Number(member.recipient_id) !== Number(recipientId)));
+  const removeHouseholdMember = async (member) => {
+    if (savingHousehold || pendingHouseholdRemoval.current) return;
+    const request = new AbortController();
+    pendingHouseholdRemoval.current = request;
+
+    try {
+      const { default: Swal } = await import("sweetalert2");
+      if (request.signal.aborted) return;
+      request.signal.addEventListener("abort", () => Swal.close(), { once: true });
+
+      const { isConfirmed } = await Swal.fire({
+        titleText: "Remove household member?",
+        text: `${fullName(member)} will be removed from this household when you save.`,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonText: "Remove member",
+        confirmButtonColor: "#b42318",
+        focusCancel: true,
+        keydownListenerCapture: true,
+      });
+      if (isConfirmed && !request.signal.aborted) {
+        const recipientId = Number(member.recipient_id);
+        setHouseholdMembers((current) => current.filter((entry) => Number(entry.recipient_id) !== recipientId));
+      }
+    } catch {
+      if (!request.signal.aborted) toast.error("Could not open the removal confirmation. Try again.");
+    } finally {
+      pendingHouseholdRemoval.current = null;
+    }
   };
 
   const changeHouseholdHead = (recipientId) => {
+    if (pendingHouseholdRemoval.current) return;
     setHouseholdMembers((current) => current.map((member) => {
       const isHead = member.recipient_id === recipientId;
       return {
@@ -627,7 +658,7 @@ export default function VotersPage() {
   };
 
   const saveHousehold = async () => {
-    if (!householdVoter || savingHousehold) return;
+    if (!householdVoter || savingHousehold || pendingHouseholdRemoval.current) return;
     const incomplete = householdMembers.find((member) => !member.is_head
       && member.relationshipChoice === OTHER_RELATIONSHIP && !member.relationshipDetail.trim());
     if (incomplete) {
@@ -1217,7 +1248,9 @@ export default function VotersPage() {
         okText="Save household"
         confirmLoading={savingHousehold}
         onOk={saveHousehold}
-        onCancel={() => { if (!savingHousehold) setHouseholdModalOpen(false); }}
+        onCancel={() => {
+          if (!savingHousehold && !pendingHouseholdRemoval.current) setHouseholdModalOpen(false);
+        }}
       >
         <p className="household-modal-intro">Only voters already in the registry can be added. Each relationship is recorded against the household head.</p>
         {householdMembers.some((member) => member.is_head && member.recipient_id !== householdVoter?.recipient_id) &&
@@ -1284,7 +1317,9 @@ export default function VotersPage() {
                       <Button type="link" onClick={() => changeHouseholdHead(member.recipient_id)}>Make head</Button>
                     )}
                     {member.recipient_id !== householdVoter?.recipient_id && (
-                      <Button danger type="text" onClick={() => removeHouseholdMember(member.recipient_id)}>Remove</Button>
+                      <Button danger type="text" disabled={savingHousehold}
+                        aria-label={"Remove " + fullName(member) + " from household"}
+                        onClick={() => removeHouseholdMember(member)}>Remove</Button>
                     )}
                   </div>
                 )}

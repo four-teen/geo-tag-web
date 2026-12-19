@@ -1,5 +1,6 @@
 const JPEG_TYPE = "image/jpeg";
 const PASSTHROUGH_TYPES = new Set([JPEG_TYPE, "image/png", "image/webp"]);
+const MIN_PHOTO_EDGE = 240;
 
 function resizePhoto(source, width, height, longestEdge) {
   const ratio = Math.min(1, longestEdge / Math.max(width, height));
@@ -25,8 +26,9 @@ async function encodePhoto(canvas, targetBytes) {
       }
 
       const longestEdge = Math.max(canvas.width, canvas.height);
-      if (longestEdge <= 640) throw new Error("This photo could not be made small enough. Try taking a new photo.");
-      const smaller = resizePhoto(canvas, canvas.width, canvas.height, Math.max(640, Math.floor(longestEdge * 0.8)));
+      if (longestEdge <= MIN_PHOTO_EDGE) throw new Error("This photo could not be made small enough. Try taking a new photo.");
+      const nextEdge = Math.max(MIN_PHOTO_EDGE, Math.floor(longestEdge * 0.8));
+      const smaller = resizePhoto(canvas, canvas.width, canvas.height, nextEdge);
       canvas.width = 0;
       canvas = smaller;
     }

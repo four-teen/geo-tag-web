@@ -27,9 +27,9 @@ import VoterPhotoField from "./VoterPhotoField";
 
 const PHOTO_OPTIONS = [
   { kind: "profile", field: "profile_picture", title: "Voter picture", hint: "Clear face and identification photo",
-    cameraLabel: "Take voter photo", icon: IdcardOutlined, maxEdge: 1280, targetBytes: 350 * 1024, filename: "voter-photo.jpg" },
+    cameraLabel: "Take voter photo", icon: IdcardOutlined, maxEdge: 480, targetBytes: 50 * 1024, filename: "voter-photo.jpg" },
   { kind: "house", field: "house_picture", title: "House picture", hint: "Front view of the voter’s residence",
-    cameraLabel: "Take house photo", icon: HomeOutlined, maxEdge: 1600, targetBytes: 500 * 1024, filename: "house-photo.jpg" },
+    cameraLabel: "Take house photo", icon: HomeOutlined, maxEdge: 640, targetBytes: 80 * 1024, filename: "house-photo.jpg" },
 ];
 
 const requiredField = (message, whitespace = false) => [{ required: true, message, whitespace }];
