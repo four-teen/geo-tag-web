@@ -7,7 +7,7 @@ const withPWA = require('next-pwa')({
   disable: isDev,
   publicExcludes: ['!noprecache/**/*', '!data/sultan-kudarat/**/*'],
   buildExcludes: [
-    ({ asset, compilation }) => ['voter-editor', 'voter-qr', 'voter-map-panel'].some((name) => (
+    ({ asset, compilation }) => ['voter-editor', 'voter-qr', 'voter-map-panel', 'voter-map-tilt'].some((name) => (
       compilation.namedChunkGroups.get(name)?.chunks.some(
         (chunk) => !chunk.canBeInitial() && chunk.files.has(asset.name),
       )
@@ -16,6 +16,7 @@ const withPWA = require('next-pwa')({
   runtimeCaching: [
     {
       urlPattern: ({ url }) => (
+        url.hostname === 'ibasemaps-api.arcgis.com' ||
         /^\/api\/(?:dashboard\/voter-insights|recipients\/(?:list|map))\/?$/.test(url.pathname) ||
         /\/admin\/household-tagging\//.test(url.pathname) ||
         /\/bow\/(?:dashboard\/voter-insights|households(?:\/\d+(?:\/assistance-visits)?)?|voters(?:\/map|\/\d+\/(?:household|assistance-history))?)\/?$/.test(url.pathname)

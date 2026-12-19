@@ -41,7 +41,12 @@
   border: 1px solid var(--registry-border);
   border-radius: 12px;
   background: #fff;
-  overflow: hidden;
+  overflow: clip;
+}
+
+/* Let the toolbar stick to the viewport instead of the body's overflow box. */
+:global(body):has(.panel) {
+  overflow-x: clip;
 }
 
 .toolbar,
@@ -54,8 +59,12 @@
 }
 
 .toolbar {
+  position: sticky;
+  top: var(--geo-header-height);
+  z-index: 2;
   align-items: flex-end;
   border-bottom: 1px solid var(--registry-border);
+  background: #fff;
 }
 
 .locality {
@@ -89,6 +98,51 @@
 .viewControls {
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.zoomControls {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.zoomControls button {
+  width: 38px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.basemapSwitch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid #bccbd9;
+  border-radius: 8px;
+  background: #f1f5f9;
+}
+
+.basemapSwitch button {
+  min-height: 40px;
+  padding: 0.25rem 0.7rem;
+  border-radius: 5px;
+  color: #38506b;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.basemapSwitch button[aria-pressed="true"] {
+  background: #175d52;
+  color: #fff;
+}
+
+.tiltButton[aria-pressed="true"] {
+  border-color: #175d52;
+  background: #e7f5f2;
+  color: #175d52;
+}
+
+.basemapSwitch button:focus-visible {
+  outline: 2px solid #175d52;
+  outline-offset: 2px;
+  z-index: 1;
 }
 
 .roadToggle {
@@ -188,8 +242,18 @@
   text-decoration: underline;
 }
 
+.imageryFeedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+
 .map {
+  position: relative;
   z-index: 0;
+  isolation: isolate;
+  overflow: hidden;
   height: clamp(22rem, 65vh, 44rem);
   height: clamp(22rem, 65dvh, 44rem);
   background: #e8f0f6;
@@ -198,6 +262,52 @@
 .map:focus-visible {
   outline: 2px solid #126e62;
   outline-offset: -2px;
+}
+
+.mapViewport {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.mapViewport > .tiltedMap {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: #283d40;
+}
+
+.tiltViewport .map,
+.mapViewport:not(.tiltViewport) .tiltedMap {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.satelliteMap .areaOutline,
+.satelliteMap .areaBoundary {
+  fill-opacity: 0.12;
+  stroke: #f7fbff;
+  stroke-width: 1.6px;
+  filter: drop-shadow(0 0 1px #162b34);
+}
+
+.satelliteMap .areaOutline {
+  stroke-width: 2px;
+}
+
+.satelliteMap .barangayLabel {
+  background: #13283aeb;
+  box-shadow: 0 0 0 1px #ffffff80;
+  color: #fff;
+  text-shadow: none;
+}
+
+.satelliteMap .householdPin {
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px #071725);
+}
+
+.map :global(.leaflet-bottom.leaflet-right) {
+  max-width: calc(100% - 5rem);
 }
 
 .cluster {
@@ -296,5 +406,9 @@
   .metrics > div {
     min-width: min(100%, 9rem);
     flex: 1 1 9rem;
+  }
+
+  .viewControls {
+    gap: 0.5rem;
   }
 }

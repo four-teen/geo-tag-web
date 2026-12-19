@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AimOutlined from "@ant-design/icons/AimOutlined";
+import MinusOutlined from "@ant-design/icons/MinusOutlined";
+import PlusOutlined from "@ant-design/icons/PlusOutlined";
 import Button from "antd/lib/button";
 import L from "leaflet";
 import "leaflet.markercluster";
@@ -11,6 +13,7 @@ import { coordinateValue, formatLocationAccuracy } from "../utils/voterRegistry"
 import { loadSultanKudaratRoads, SULTAN_KUDARAT_ROAD_SOURCE } from "../utils/sultanKudaratRoads";
 import { fullName } from "../utils/voterDisplay";
 import { HOUSEHOLDS_PATH } from "../utils/householdRoutes";
+import { VOTER_MAP_IMAGERY } from "../utils/voterMapImagery";
 import styles from "../styles/VoterMap.module.css";
 import LocationLoader from "./LocationLoader";
 import VoterMapSearch from "./VoterMapSearch";
@@ -18,6 +21,12 @@ import VoterMapSearch from "./VoterMapSearch";
 const VIEW_PADDING = [24, 24];
 const MARKERS_PER_FRAME = 600;
 const HOUSEHOLD_FOCUS_ZOOM = 16;
+const MIN_MAP_ZOOM = 7;
+const MAX_MAP_ZOOM = 20;
+// Leaflet uses 256 px camera tiles and MapLibre uses 512 px camera tiles.
+const TILT_ZOOM_OFFSET = 1;
+const TILT_ZOOM_LIMITS = { min: MIN_MAP_ZOOM - TILT_ZOOM_OFFSET, max: MAX_MAP_ZOOM - TILT_ZOOM_OFFSET };
+const SATELLITE_TIMEOUT_MS = 12000;
 const BARANGAY_COLORS = [
   "#ade0ca", "#f4ce8e", "#a9c9f3", "#f1b2b1", "#c7df91", "#cfb9e8",
   "#f4b989", "#a6dcd9", "#edb8d8", "#c9cfa3", "#aebde6", "#eedc94",
@@ -85,6 +94,17 @@ function roadStyle({ properties }) {
   return { color: mainRoad ? "#855e3c" : "#5b6569", weight: mainRoad ? 2 : 1, opacity: 0.75 };
 }
 
+function readFlatCamera(map, focus = null) {
+  const { lng, lat } = map.getCenter();
+  return { center: [lng, lat], zoom: map.getZoom() - TILT_ZOOM_OFFSET, focus };
+}
+
+function residenceName(point) {
+  if (point.kind !== "household") return fullName(point);
+  const head = point.members?.find((member) => member.is_head);
+  return head ? `${fullName(head)} household` : `Household #${point.household_id}`;
+}
+
 function residencePopup(point, name, mappedBarangays) {
   const popup = document.createElement("div");
   popup.className = styles.popup;
@@ -146,9 +166,22 @@ function residencePopup(point, name, mappedBarangays) {
 export default function SultanKudaratVoterMap({ locations, counts }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const tiltMapRef = useRef(null);
   const [locality, setLocality] = useState("");
   const [focus, setFocus] = useState(null);
   const [showRoads, setShowRoads] = useState(false);
+  const [zoom, setZoom] = useState(null);
+  const [mapMode, setMapMode] = useState("map");
+  const [imageryStatus, setImageryStatus] = useState("loading");
+  const [imageryAttempt, setImageryAttempt] = useState(0);
+  const [tiltCamera, setTiltCamera] = useState(null);
+  const [TiltRenderer, setTiltRenderer] = useState(null);
+  const [tiltReady, setTiltReady] = useState(false);
+  const [tiltError, setTiltError] = useState(false);
+  const [tiltZoom, setTiltZoom] = useState(null);
+  const tiltRequested = tiltCamera !== null;
+  const currentZoom = tiltReady ? tiltZoom + TILT_ZOOM_OFFSET : zoom;
+  const satelliteVisible = mapMode === "satellite" && imageryStatus === "ready";
   const barangays = useMapLayer(loadBarangays, locality || null);
   const roads = useMapLayer(loadSultanKudaratRoads, showRoads ? locality : null);
   const barangayData = barangays?.data;
@@ -159,6 +192,31 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   const findBarangays = useMemo(() => (
     barangayData ? createBarangayLookup(barangayData.features) : null
   ), [barangayData]);
+  const tiltAreas = useMemo(() => {
+    if (!tiltRequested) return [];
+    const features = barangayData?.features ?? (selectedGeometry ? [] : boundaries.localities.features);
+    return features.map((feature) => ({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        color: BARANGAY_COLORS[feature.properties.colorIndex % BARANGAY_COLORS.length] ?? "#e3efeb",
+        outline: false,
+        locality: selectedGeometry ? "" : feature.properties.psgc,
+      },
+    }));
+  }, [tiltRequested, barangayData, selectedGeometry]);
+  const showTilt = useCallback(() => setTiltReady(true), []);
+  const fallbackFromTilt = useCallback(() => {
+    setTiltCamera(null);
+    setTiltReady(false);
+    setTiltError(true);
+  }, []);
+  const updateTiltCamera = useCallback((map, point) => {
+    setTiltCamera((camera) => camera ? readFlatCamera(map, point) : null);
+  }, []);
+  const renderTiltPopup = useCallback((point) => (
+    residencePopup(point, residenceName(point), findBarangays?.(point.latitude, point.longitude))
+  ), [findBarangays]);
 
   const coordinateLocations = useMemo(() => locations.map((point) => ({
     ...point, latitude: coordinateValue(point.latitude), longitude: coordinateValue(point.longitude),
@@ -189,12 +247,15 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   useEffect(() => {
     const map = L.map(containerRef.current, {
       attributionControl: false,
+      zoomControl: false,
       scrollWheelZoom: false,
       maxBoundsViscosity: 1,
       zoomSnap: 0.25,
-      minZoom: 7,
-      maxZoom: 20,
+      minZoom: MIN_MAP_ZOOM,
+      maxZoom: MAX_MAP_ZOOM,
     });
+    const updateZoom = () => setZoom(map.getZoom());
+    map.on("zoomend", updateZoom);
     map.createPane("voterRoads").style.zIndex = "410";
     const labelPane = map.createPane("barangayLabels");
     labelPane.style.zIndex = "450";
@@ -225,15 +286,61 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     observer?.observe(containerRef.current);
     return () => {
       observer?.disconnect();
+      map.off("zoomend", updateZoom);
       mapRef.current = null;
       map.remove();
     };
   }, []);
 
   useEffect(() => {
+    if (!tiltRequested || TiltRenderer) return;
+    let active = true;
+    import(/* webpackChunkName: "voter-map-tilt" */ "./TiltedVoterMap")
+      .then(({ default: Renderer }) => { if (active) setTiltRenderer(() => Renderer); })
+      .catch(() => { if (active) fallbackFromTilt(); });
+    return () => { active = false; };
+  }, [tiltRequested, TiltRenderer, fallbackFromTilt]);
+
+  useEffect(() => {
+    if (mapMode !== "satellite" || tiltReady) return;
+    setImageryStatus("loading");
+    const { map } = mapRef.current;
+    const tileLayer = L.tileLayer(VOTER_MAP_IMAGERY.url, {
+      maxZoom: map.getMaxZoom(),
+      maxNativeZoom: VOTER_MAP_IMAGERY.maxNativeZoom,
+      noWrap: true,
+      updateWhenIdle: true,
+      keepBuffer: 1,
+      attribution: VOTER_MAP_IMAGERY.attribution,
+    });
+    let hasImagery = false;
+    function showUnavailable() {
+      if (!hasImagery) setImageryStatus("unavailable");
+    }
+    const timer = setTimeout(showUnavailable, SATELLITE_TIMEOUT_MS);
+    tileLayer.once("tileload", () => {
+      hasImagery = true;
+      clearTimeout(timer);
+      setImageryStatus("ready");
+    });
+    tileLayer.once("load", () => {
+      clearTimeout(timer);
+      showUnavailable();
+    });
+
+    const attribution = L.control.attribution({ prefix: false }).addTo(map);
+    tileLayer.addTo(map);
+    return () => {
+      clearTimeout(timer);
+      tileLayer.remove().off();
+      attribution.remove();
+    };
+  }, [mapMode, imageryAttempt, tiltReady]);
+
+  useEffect(() => {
     const view = mapRef.current;
     view.areaLayer.clearLayers();
-    const outlineStyle = { color: "#3b6667", weight: 2, fillColor: "#e3efeb", fillOpacity: 1 };
+    const outlineStyle = { color: "#3b6667", weight: 2, fillColor: "#e3efeb", fillOpacity: 1, className: styles.areaOutline };
     const labels = [];
 
     const outline = L.geoJSON(selectedGeometry ?? boundaries.province, {
@@ -248,6 +355,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
           weight: 1,
           fillColor: BARANGAY_COLORS[properties.colorIndex % BARANGAY_COLORS.length],
           fillOpacity: 0.9,
+          className: styles.areaBoundary,
         }),
         onEachFeature({ properties }, layer) {
           const [longitude, latitude] = properties.label;
@@ -266,7 +374,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       outline.addTo(view.areaLayer);
       if (!selectedGeometry) {
         L.geoJSON(boundaries.localities, {
-          style: { color: "#86a49f", weight: 1, fillColor: "#e3efeb", fillOpacity: 0.76 },
+          style: { color: "#86a49f", weight: 1, fillColor: "#e3efeb", fillOpacity: 0.76, className: styles.areaBoundary },
           onEachFeature({ properties }, layer) {
             layer.bindTooltip(textLabel(properties.name), { sticky: true, className: styles.placeLabel });
             layer.on("click", () => { setFocus(null); setLocality(properties.psgc); });
@@ -277,13 +385,14 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
 
     view.bounds = outline.getBounds();
     fitArea(view.map, view.bounds);
+    updateTiltCamera(view.map);
     if (!labels.length) return;
 
     const updateLabels = () => positionBarangayLabels(view.map, labels);
     updateLabels();
     view.map.on("moveend zoomend resize", updateLabels);
     return () => view.map.off("moveend zoomend resize", updateLabels);
-  }, [selectedGeometry, barangayData]);
+  }, [selectedGeometry, barangayData, updateTiltCamera]);
 
   useEffect(() => {
     const { roadLayer, roadRenderer } = mapRef.current;
@@ -305,7 +414,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       iconAnchor: [12, 41],
       popupAnchor: [1, -34],
     };
-    const householdIcon = L.icon(iconOptions);
+    const householdIcon = L.icon({ ...iconOptions, className: styles.householdPin });
     const legacyIcon = L.icon({ ...iconOptions, className: styles.legacyPin });
     let cursor = 0;
     let frame;
@@ -314,8 +423,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       const batch = markerLocations.slice(cursor, cursor + MARKERS_PER_FRAME);
       clusterLayer.addLayers(batch.map((point) => {
         const household = point.kind === "household";
-        const head = point.members?.find((member) => member.is_head);
-        const name = household ? (head ? `${fullName(head)} household` : `Household #${point.household_id}`) : fullName(point);
+        const name = residenceName(point);
         const registeredPuroks = new Set((point.members || [point]).map((member) => member.purok_name));
         const purok = registeredPuroks.size === 1 ? registeredPuroks.values().next().value : null;
         const alt = purok ? `${name} · Registered ${purok}` : name;
@@ -354,9 +462,11 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       if (outsideFocus) map.setMaxBounds(null);
       else if (!map.options.maxBounds) map.setMaxBounds(bounds.pad(0.15));
       map.setView(marker.getLatLng(), Math.max(map.getZoom(), HOUSEHOLD_FOCUS_ZOOM), { animate: false });
+      updateTiltCamera(map, focus.point);
       clusterLayer.zoomToShowLayer(marker, () => {
         if (!active) return;
         marker.openPopup();
+        if (tiltMapRef.current) return;
         map.getContainer().scrollIntoView({ block: "nearest" });
         map.getContainer().focus({ preventScroll: true });
       });
@@ -368,7 +478,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       active = false;
       clusterLayer.off("residencepinsadded", showPin);
     };
-  }, [focus, markerLocations, outsideFocus, findBarangays]);
+  }, [focus, markerLocations, outsideFocus, findBarangays, updateTiltCamera]);
 
   const outsideProvince = coordinateLocations.length - provinceLocations.length;
   const { attribution, year, sourceUrl, license, licenseUrl } = barangayData?.source ?? boundaries.source;
@@ -376,6 +486,11 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   function locateHousehold(point) {
     if (locality && !visibleLocations.includes(point)) setLocality("");
     setFocus({ point });
+  }
+
+  function selectLocality(psgc) {
+    setFocus(null);
+    setLocality(psgc);
   }
 
   function resetView() {
@@ -386,6 +501,41 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     }
     const { map, bounds } = mapRef.current;
     fitArea(map, bounds);
+    updateTiltCamera(map);
+  }
+
+  function stopTilt() {
+    const tilted = tiltMapRef.current;
+    if (tiltReady && tilted) {
+      const { lng, lat } = tilted.getCenter();
+      const flat = mapRef.current.map;
+      flat.setView([lat, lng], tilted.getZoom() + TILT_ZOOM_OFFSET, { animate: false });
+      setZoom(flat.getZoom());
+    }
+    setTiltCamera(null);
+    setTiltReady(false);
+  }
+
+  function toggleTilt() {
+    if (tiltRequested) {
+      stopTilt();
+      return;
+    }
+    setTiltError(false);
+    setTiltCamera(readFlatCamera(mapRef.current.map));
+  }
+
+  function zoomMap(amount) {
+    const activeMap = tiltReady ? tiltMapRef.current : mapRef.current?.map;
+    if (activeMap) activeMap.setZoom(activeMap.getZoom() + amount);
+  }
+
+  function selectMapMode(mode) {
+    if (mode === mapMode) return;
+    if (tiltRequested) stopTilt();
+    setTiltError(false);
+    setImageryStatus("loading");
+    setMapMode(mode);
   }
 
   return (
@@ -419,7 +569,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
         <div className={styles.toolbar}>
           <label className={styles.locality}>
             <span>Municipality or city</span>
-            <select value={locality} onChange={(event) => { setFocus(null); setLocality(event.target.value); }}>
+            <select value={locality} onChange={(event) => selectLocality(event.target.value)}>
               <option value="">Whole province</option>
               {boundaries.localities.features.map(({ properties }) => (
                 <option key={properties.psgc} value={properties.psgc}>{properties.name}</option>
@@ -427,6 +577,19 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
             </select>
           </label>
           <div className={styles.viewControls}>
+            <div className={styles.zoomControls} role="group" aria-label="Map zoom">
+              <Button icon={<MinusOutlined />} aria-label="Zoom out" disabled={currentZoom === null || currentZoom <= MIN_MAP_ZOOM}
+                onClick={() => zoomMap(-1)} />
+              <Button icon={<PlusOutlined />} aria-label="Zoom in" disabled={currentZoom === null || currentZoom >= MAX_MAP_ZOOM}
+                onClick={() => zoomMap(1)} />
+            </div>
+            <div className={styles.basemapSwitch} role="group" aria-label="Map background">
+              <button type="button" aria-pressed={mapMode === "map"} onClick={() => selectMapMode("map")}>Map</button>
+              <button type="button" aria-pressed={mapMode === "satellite"} onClick={() => selectMapMode("satellite")}>Satellite</button>
+            </div>
+            {mapMode === "satellite" && (
+              <Button className={styles.tiltButton} aria-pressed={tiltRequested} onClick={toggleTilt}>Tilt</Button>
+            )}
             <label className={styles.roadToggle}>
               <input type="checkbox" checked={showRoads} onChange={(event) => setShowRoads(event.target.checked)} />
               Show roads
@@ -436,6 +599,24 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
           </div>
         </div>
 
+        {tiltRequested && !tiltReady && (
+          <div className={styles.layerStatus} role="status">Loading tilted satellite view…</div>
+        )}
+        {tiltError && (
+          <div className={styles.layerStatus} role="status">Tilt is unavailable on this device or connection. Showing the regular satellite view.</div>
+        )}
+        {mapMode === "satellite" && !tiltRequested && imageryStatus === "loading" && (
+          <div className={styles.layerStatus} role="status">Loading satellite imagery…</div>
+        )}
+        {mapMode === "satellite" && !tiltRequested && imageryStatus === "unavailable" && (
+          <div className={`${styles.layerStatus} ${styles.imageryFeedback}`}>
+            <span role="status">Satellite imagery is unavailable. Showing the standard map.</span>
+            <Button size="small" onClick={() => {
+              setImageryStatus("loading");
+              setImageryAttempt((attempt) => attempt + 1);
+            }}>Retry satellite</Button>
+          </div>
+        )}
         {locality && !barangayData && (
           barangays?.error ? <div className={styles.layerStatus} role="status">Barangay boundaries are unavailable.</div>
             : <LocationLoader inline label="Loading barangay boundaries" />
@@ -450,7 +631,19 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
           </div>
         )}
 
-        <div className={styles.map} ref={containerRef} role="region" aria-label={`Map of voter locations in ${areaName}`} />
+        <div className={[
+          styles.mapViewport, satelliteVisible && styles.satelliteMap, tiltReady && styles.tiltViewport,
+        ].filter(Boolean).join(" ")}>
+          <div className={styles.map} ref={containerRef} role="region" aria-hidden={tiltReady}
+            aria-label={`Map of voter locations in ${areaName}`} />
+          {tiltRequested && TiltRenderer && (
+            <TiltRenderer camera={tiltCamera} zoomLimits={TILT_ZOOM_LIMITS} mapRef={tiltMapRef}
+              visible={tiltReady} areaOutline={selectedGeometry ?? boundaries.province.geometry} areaFeatures={tiltAreas}
+              roadData={roadData} locations={markerLocations} areaName={areaName} onZoom={setTiltZoom}
+              onReady={showTilt} onUnavailable={fallbackFromTilt} onSelectLocality={selectLocality}
+              renderPopup={renderTiltPopup} />
+          )}
+        </div>
 
         <div className={styles.caption}>
           <span className={styles.legend}>
