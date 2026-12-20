@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Alert from "antd/lib/alert";
 import Button from "antd/lib/button";
-import PlusOutlined from "@ant-design/icons/PlusOutlined";
 import { getAssistanceVisits } from "../pages/api/assistance";
 import { extractApiErrorMessage } from "../utils/api";
 import { assistanceDate, assistanceTime, groupAssistanceByDate } from "../utils/assistanceDisplay";
@@ -10,15 +8,7 @@ import { fullName } from "../utils/voterDisplay";
 import styles from "../styles/HouseholdAssistance.module.css";
 import AssistanceItem from "./AssistanceItem";
 import LocationLoader from "./LocationLoader";
-
-const AssistanceVisitEditor = dynamic(() => import("./AssistanceVisitEditor"), {
-  ssr: false,
-  loading: () => (
-    <div className="route-loading route-loading--indicator">
-      <LocationLoader inline label="Opening assistance form" />
-    </div>
-  ),
-});
+import RecordAssistanceButton from "./RecordAssistanceButton";
 
 function VisitHistory({ visits }) {
   const dates = groupAssistanceByDate(visits);
@@ -51,7 +41,6 @@ export default function HouseholdAssistance({ household, onSessionError, onVisit
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editor, setEditor] = useState(null);
   const [confirmation, setConfirmation] = useState("");
   const pending = useRef(null);
   const head = household.members.find((member) => member.is_head);
@@ -89,7 +78,6 @@ export default function HouseholdAssistance({ household, onSessionError, onVisit
   const latest = visits[0]?.recorded_at;
   const visitSaved = (visit) => {
     setHistory((previous) => ({ ...previous, data: [visit, ...previous.data.filter(({ id }) => id !== visit.id)] }));
-    setEditor(false);
     setConfirmation("Assistance recorded.");
     onVisitSaved(visit.id);
   };
@@ -103,8 +91,8 @@ export default function HouseholdAssistance({ household, onSessionError, onVisit
             : history ? "No visits recorded" : error ? "History unavailable" : "Checking history…"}</span>
         </div>
         {history?.can_record && (
-          <Button icon={<PlusOutlined />} className={`${styles.record} ${styles.recordVisit}`}
-            onClick={() => { setConfirmation(""); setEditor(true); }}>Record assistance</Button>
+          <RecordAssistanceButton household={household} householdName={householdName}
+            onOpen={() => setConfirmation("")} onSaved={visitSaved} onSessionError={onSessionError} />
         )}
       </div>
       <div role="status" className={confirmation ? styles.confirmation : undefined}>{confirmation}</div>
@@ -122,10 +110,6 @@ export default function HouseholdAssistance({ household, onSessionError, onVisit
           <Button className={styles.record} onClick={() => loadHistory(history.next_cursor)}>Load older visits</Button>
         )}
       </section>
-      {editor !== null && (
-        <AssistanceVisitEditor household={household} householdName={householdName} open={editor}
-          onClose={() => setEditor(false)} onSaved={visitSaved} onSessionError={onSessionError} />
-      )}
     </>
   );
 }

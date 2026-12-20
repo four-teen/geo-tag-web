@@ -107,7 +107,7 @@ export default function VoterMapSearch({ householdPins, onLocate }) {
                     </div>
                     {point ? (
                       <Button icon={<AimOutlined />} aria-label={"Show household pin for " + name}
-                        onClick={() => { selectedPoint.current = point; closeSearch(); }}>
+                        onClick={() => { selectedPoint.current = { point, voter }; closeSearch(); }}>
                         Show on map
                       </Button>
                     ) : (

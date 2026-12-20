@@ -61,6 +61,11 @@ const QRCode = dynamic(() => import(/* webpackChunkName: "voter-qr" */ "react-qr
   loading: () => <LocationLoader inline label="Loading voter QR code" />,
 });
 
+const MemberAssistanceHistory = dynamic(() => import("../../components/MemberAssistanceHistory"), {
+  ssr: false,
+  loading: () => <LocationLoader inline label="Loading assistance history" />,
+});
+
 const VoterEditor = dynamic(() => import(/* webpackChunkName: "voter-editor" */ "../../components/VoterEditor"), {
   ssr: false,
   loading: () => (
@@ -1068,6 +1073,15 @@ export default function VotersPage() {
                                   <span className="voter-household-note">No household assigned yet.</span>
                                 )}
                               </section>
+                              {open && (
+                                <MemberAssistanceHistory
+                                  masterlist
+                                  recipientId={r.recipient_id}
+                                  household={household}
+                                  canRecord={canEditGeo && !householdLoading && !householdFailed}
+                                  onSessionError={unauthorized}
+                                />
+                              )}
                             </div>
                             <aside className="voter-record-sidecar">
                               <section className="voter-record-house-photo" aria-label={`House photo for ${fullName(r)}`}>
