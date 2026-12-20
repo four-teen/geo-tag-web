@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Map as MapLibreMap, Popup } from "maplibre-gl";
+import { Map as MapLibreMap, Marker, Popup } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import pinImage from "leaflet/dist/images/marker-icon-2x.png";
-import { VOTER_MAP_IMAGERY } from "../utils/voterMapImagery";
+import { imageryTileSize, VOTER_MAP_IMAGERY } from "../utils/voterMapImagery";
 import styles from "../styles/VoterMap.module.css";
 
 const TILT_PITCH = 50;
@@ -19,7 +19,7 @@ const style = {
     imagery: {
       type: "raster",
       tiles: [VOTER_MAP_IMAGERY.url],
-      tileSize: 256,
+      tileSize: imageryTileSize(),
       maxzoom: VOTER_MAP_IMAGERY.maxNativeZoom,
       attribution: VOTER_MAP_IMAGERY.attribution,
     },
@@ -30,10 +30,15 @@ const style = {
   },
   layers: [
     { id: "background", type: "background", paint: { "background-color": "#283d40" } },
-    { id: "imagery", type: "raster", source: "imagery" },
+    { id: "imagery", type: "raster", source: "imagery", paint: {
+      "raster-contrast": ["interpolate", ["linear"], ["zoom"], 11, 0, 14, 0.09],
+    } },
     {
       id: "areas", type: "fill", source: "areas",
-      paint: { "fill-color": ["get", "color"], "fill-opacity": ["case", ["get", "outline"], 0, 0.12] },
+      paint: {
+        "fill-color": ["get", "color"],
+        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["get", "outline"], 0, 0.12], 13, 0],
+      },
     },
     {
       id: "boundary-halo", type: "line", source: "areas",
@@ -79,8 +84,14 @@ const style = {
   ],
 };
 
+function popupOffset(map) {
+  return [0, Math.round(map.getContainer().clientHeight * 0.32)];
+}
+
 function showResidence(map, popup, point, renderPopup) {
-  popup.setLngLat([point.longitude, point.latitude]).setDOMContent(renderPopup(point)).addTo(map);
+  const center = [point.longitude, point.latitude];
+  map.easeTo({ center, offset: popupOffset(map), duration: 350 });
+  popup.setLngLat(center).setDOMContent(renderPopup(point)).addTo(map);
 }
 
 function addResidenceImages(map, image) {
@@ -131,7 +142,9 @@ export default function TiltedVoterMap({
     }
 
     mapRef.current = map;
-    const popup = new Popup({ offset: [0, -32], closeOnClick: false });
+    const popup = new Popup({
+      anchor: "bottom", offset: [0, -42], maxWidth: "none", closeOnClick: false, focusAfterOpen: false,
+    });
     popupRef.current = popup;
     let disposed = false;
     let imageryLoaded = false;
@@ -225,12 +238,42 @@ export default function TiltedVoterMap({
   useEffect(() => {
     if (!styleLoaded) return;
     const map = mapRef.current;
-    map.jumpTo({ center: camera.center, zoom: camera.zoom });
-    if (camera.focus) {
-      showResidence(map, popupRef.current, camera.focus, latest.current.renderPopup);
-    } else {
-      popupRef.current.remove();
+    const popup = popupRef.current;
+    const { center, zoom, focus, duration } = camera;
+    popup.remove();
+    if (!focus) {
+      map.jumpTo({ center, zoom });
+      return;
     }
+
+    const offset = popupOffset(map);
+    const atTarget = () => {
+      const { x, y } = map.project(center);
+      const { clientWidth, clientHeight } = map.getContainer();
+      return Math.abs(x - clientWidth / 2) < 2 && Math.abs(y - clientHeight / 2 - offset[1]) < 2;
+    };
+    function showPin() {
+      if (!atTarget()) return;
+      const element = document.createElement("div");
+      element.className = styles.focusPin;
+      element.setAttribute("aria-hidden", "true");
+      const marker = new Marker({ element, anchor: "bottom" }).setLngLat(center).addTo(map);
+      popup.setLngLat(center).setDOMContent(latest.current.renderPopup(focus.point, focus.voter)).addTo(map);
+      popup.once("close", () => marker.remove());
+    }
+
+    map.stop();
+    if (!duration || (map.getZoom() === zoom && atTarget())) {
+      map.easeTo({ center, zoom, offset, duration: 0 });
+      showPin();
+    } else {
+      map.once("moveend", showPin);
+      map.flyTo({ center, zoom, offset, duration });
+    }
+    return () => {
+      map.off("moveend", showPin);
+      if (mapRef.current) map.stop();
+    };
   }, [styleLoaded, mapRef, camera]);
 
   return (

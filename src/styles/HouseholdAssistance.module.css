@@ -17,9 +17,14 @@
 }
 
 .toolbar > div > span,
-.history > p {
+.history > p,
+.empty {
   color: #52667d;
   font-size: .85rem;
+}
+
+.empty {
+  margin: 0;
 }
 
 .record {
@@ -27,7 +32,7 @@
   height: auto;
 }
 
-.toolbar .recordVisit {
+.record.recordVisit:not(:disabled) {
   border-color: #80b2a5;
   background: #d9efe8;
   color: #154d43;
@@ -35,15 +40,83 @@
   box-shadow: none;
 }
 
-.toolbar .recordVisit:not(:disabled):hover {
+.record.recordVisit:not(:disabled):hover {
   border-color: #4d907e;
   background: #cbe7de;
   color: #0e4439;
 }
 
-.toolbar .recordVisit:focus-visible {
+.record.recordVisit:focus-visible {
   outline: 2px solid #286a5a;
   outline-offset: 2px;
+}
+
+.masterlistHeading[data-expanded="false"] {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.masterlistHeading > h3 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.historyToggle {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #385b7e;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.historyToggle:focus-visible {
+  outline: 2px solid #286a5a;
+  outline-offset: 2px;
+}
+
+.historyToggle .chevron {
+  font-size: .8rem;
+}
+
+.historyToggle[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .historyToggle .chevron {
+    transition: transform 180ms ease;
+  }
+}
+
+.masterlistHeading .recordVisit {
+  min-height: 40px;
+  padding: .35rem .75rem;
+  border-radius: 8px;
+  font-size: .82rem;
+}
+
+@media (max-width: 520px) {
+  .historyToggle {
+    justify-content: space-between;
+  }
+
+  .masterlistHeading .recordVisit {
+    width: 100%;
+  }
+}
+
+.recordHint {
+  margin: 0 0 .6rem;
+  color: #425b73;
+  font-size: .82rem;
 }
 
 .confirmation {
@@ -74,6 +147,12 @@
   display: grid;
   width: 100%;
   gap: .65rem;
+}
+
+.masterlistDates {
+  grid-auto-rows: max-content;
+  max-height: min(50vh, 24rem);
+  overflow-y: auto;
 }
 
 .dateCard {
@@ -180,6 +259,22 @@
   color: #38506b;
   font-weight: 650;
   overflow-wrap: anywhere;
+}
+
+.selectedVoter {
+  display: grid;
+  gap: .15rem;
+  margin: .25rem 0 1rem;
+  padding: .65rem .85rem;
+  border-radius: 8px;
+  background: #edf4fa;
+  color: #0b315d;
+  overflow-wrap: anywhere;
+}
+
+.selectedVoter span {
+  color: #52667d;
+  font-size: .78rem;
 }
 
 .feedback {

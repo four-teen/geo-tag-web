@@ -32,7 +32,7 @@ function AssistanceRecipients({ options, value = [], onChange, id, ...accessibil
   );
 }
 
-export default function AssistanceVisitEditor({ household, householdName, open, onClose, onSaved, onSessionError }) {
+export default function AssistanceVisitEditor({ household, householdName, voter, open, onClose, onSaved, onSessionError }) {
   const [form] = Form.useForm();
   const [catalog, setCatalog] = useState(null);
   const [catalogError, setCatalogError] = useState("");
@@ -60,20 +60,26 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
   }, [open, draft, attempt, onSessionError]);
 
   const types = (catalog || []).map((type) => ({ value: Number(type.assistance_id), label: type.assistance_name }));
-  const recipients = household.members.filter(({ profile }) => profile).map((member) => ({
+  const members = voter ? [voter] : household.members.filter(({ profile }) => profile);
+  const recipients = members.map((member) => ({
     value: Number(member.recipient_id),
     label: fullName(member),
   }));
   const memberNames = new Map(recipients.map(({ value, label }) => [value, label]));
 
-  const review = ({ items }) => {
+  const review = (values) => {
+    const items = voter
+      ? values.items.map((item) => ({ ...item, recipient_ids: [Number(voter.recipient_id)] }))
+      : values.items;
     const seen = new Set();
     for (const [index, item] of items.entries()) {
       for (const recipientId of item.recipient_ids) {
         const key = `${item.assistance_id}:${recipientId}`;
         if (seen.has(key)) {
-          const field = ["items", index, "recipient_ids"];
-          form.setFields([{ name: field, errors: [`${memberNames.get(recipientId)} already has this assistance type in this visit.`] }]);
+          const field = ["items", index, voter ? "assistance_id" : "recipient_ids"];
+          const message = voter ? "You already selected this assistance type."
+            : `${memberNames.get(recipientId)} already has this assistance type in this visit.`;
+          form.setFields([{ name: field, errors: [message] }]);
           form.scrollToField(field, { block: "nearest" });
           return;
         }
@@ -113,6 +119,7 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
     <Modal
       open={open}
       title={draft ? "Confirm assistance" : "Record assistance"}
+      destroyOnClose
       width={640}
       centered
       className={styles.editor}
@@ -125,11 +132,19 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
         draft && !unconfirmed && <Button key="back" onClick={() => { setDraft(null); setError(""); }} disabled={saving}>Back to edit</Button>,
         <Button key="confirm" type="primary" loading={saving}
           disabled={!draft && (!types.length || !recipients.length || Boolean(catalogError))} onClick={draft ? save : () => form.submit()}>
-          {draft ? (unconfirmed ? "Retry save" : "Save visit") : "Review visit"}
+          {unconfirmed ? "Retry save" : draft ? (voter ? "Save assistance" : "Save visit")
+            : (voter ? "Review assistance" : "Review visit")}
         </Button>,
       ]}
     >
-      <p className={styles.householdName}>{householdName}</p>
+      {voter ? (
+        <div className={styles.selectedVoter}>
+          <span>Voter record #{String(voter.recipient_id).padStart(6, "0")}</span>
+          <strong>{fullName(voter)}</strong>
+        </div>
+      ) : (
+        <p className={styles.householdName}>{householdName}</p>
+      )}
       {error && <Alert message={error} type="error" showIcon className={styles.feedback} />}
       {draft ? (
         <ul className={styles.itemList} aria-label="Assistance to be recorded">
@@ -137,7 +152,7 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
             <AssistanceItem
               key={`${item.assistance_id}:${recipientId}`}
               name={types.find(({ value }) => value === item.assistance_id)?.label}
-              recipient={memberNames.get(recipientId)}
+              recipient={voter ? undefined : memberNames.get(recipientId)}
               quantity={item.quantity}
               amount={item.amount}
             />
@@ -153,7 +168,8 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
       ) : !recipients.length ? (
         <Alert type="info" showIcon message="There are no household members available to select." />
       ) : null}
-      <Form form={form} layout="vertical" initialValues={INITIAL_VALUES} onFinish={review}
+      <Form form={form} name={voter ? `assistance-voter-${voter.recipient_id}` : "assistance-household"}
+        layout="vertical" initialValues={INITIAL_VALUES} onFinish={review}
         scrollToFirstError={{ block: "nearest" }}
         hidden={Boolean(draft) || !types.length || !recipients.length || Boolean(catalogError)}>
         <Form.List name="items">
@@ -166,16 +182,18 @@ export default function AssistanceVisitEditor({ household, householdName, open, 
                     rules={[{ required: true, message: "Select an assistance type." }]}>
                     <Select showSearch optionFilterProp="label" options={types} placeholder="Select assistance" />
                   </Form.Item>
-                  <Form.Item label="Household members" name={[field.name, "recipient_ids"]}
-                    rules={[{ required: true, type: "array", min: 1, message: "Select at least one household member." }]}>
-                    <AssistanceRecipients options={recipients} />
-                  </Form.Item>
+                  {!voter && (
+                    <Form.Item label="Household members" name={[field.name, "recipient_ids"]}
+                      rules={[{ required: true, type: "array", min: 1, message: "Select at least one household member." }]}>
+                      <AssistanceRecipients options={recipients} />
+                    </Form.Item>
+                  )}
                   <div className={styles.lineValues}>
-                    <Form.Item label="Quantity per member (optional)" name={[field.name, "quantity"]}
+                    <Form.Item label={voter ? "Quantity (optional)" : "Quantity per member (optional)"} name={[field.name, "quantity"]}
                       rules={[{ type: "integer", min: 1, max: 1000000, message: "Enter a whole quantity greater than zero." }]}>
                       <InputNumber controls={false} min={1} max={1000000} className={styles.numberInput} />
                     </Form.Item>
-                    <Form.Item label="Amount per member (PHP, optional)" name={[field.name, "amount"]}
+                    <Form.Item label={voter ? "Amount (PHP, optional)" : "Amount per member (PHP, optional)"} name={[field.name, "amount"]}
                       rules={[{ pattern: /^\d+(\.\d{1,2})?$/, message: "Enter up to two decimal places." }]}>
                       <InputNumber controls={false} stringMode min="0.01" max="9999999999.99" className={styles.numberInput} />
                     </Form.Item>

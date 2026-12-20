@@ -8,12 +8,12 @@ import "leaflet.markercluster";
 import pinImage from "leaflet/dist/images/marker-icon.png";
 import pinRetinaImage from "leaflet/dist/images/marker-icon-2x.png";
 import boundaries from "../data/sultan-kudarat-boundaries.json";
-import { createBarangayLookup, createBoundaryFilter, isInSultanKudarat, normalizeBarangayName } from "../utils/sultanKudarat";
-import { coordinateValue, formatLocationAccuracy } from "../utils/voterRegistry";
+import { createBoundaryFilter, createResidenceAddress, isInSultanKudarat } from "../utils/sultanKudarat";
+import { coordinateValue } from "../utils/voterRegistry";
 import { loadSultanKudaratRoads, SULTAN_KUDARAT_ROAD_SOURCE } from "../utils/sultanKudaratRoads";
 import { fullName } from "../utils/voterDisplay";
 import { HOUSEHOLDS_PATH } from "../utils/householdRoutes";
-import { VOTER_MAP_IMAGERY } from "../utils/voterMapImagery";
+import { imageryTileSize, VOTER_MAP_IMAGERY } from "../utils/voterMapImagery";
 import styles from "../styles/VoterMap.module.css";
 import LocationLoader from "./LocationLoader";
 import VoterMapSearch from "./VoterMapSearch";
@@ -21,6 +21,8 @@ import VoterMapSearch from "./VoterMapSearch";
 const VIEW_PADDING = [24, 24];
 const MARKERS_PER_FRAME = 600;
 const HOUSEHOLD_FOCUS_ZOOM = 16;
+const FOCUS_DURATION_MS = 1750;
+const POPUP_OPTIONS = { minWidth: 230, maxWidth: 440, autoPanPadding: [12, 12] };
 const MIN_MAP_ZOOM = 7;
 const MAX_MAP_ZOOM = 20;
 // Leaflet uses 256 px camera tiles and MapLibre uses 512 px camera tiles.
@@ -94,76 +96,64 @@ function roadStyle({ properties }) {
   return { color: mainRoad ? "#855e3c" : "#5b6569", weight: mainRoad ? 2 : 1, opacity: 0.75 };
 }
 
-function readFlatCamera(map, focus = null) {
+function readFlatCamera(map) {
   const { lng, lat } = map.getCenter();
-  return { center: [lng, lat], zoom: map.getZoom() - TILT_ZOOM_OFFSET, focus };
+  return { center: [lng, lat], zoom: map.getZoom() - TILT_ZOOM_OFFSET };
 }
 
 function residenceName(point) {
   if (point.kind !== "household") return fullName(point);
-  const head = point.members?.find((member) => member.is_head);
+  const head = point.members.find((member) => member.is_head);
   return head ? `${fullName(head)} household` : `Household #${point.household_id}`;
 }
 
-function residencePopup(point, name, mappedBarangays) {
+function residencePopup(point, getAddress, selectedVoter) {
   const popup = document.createElement("div");
   popup.className = styles.popup;
-
   const heading = document.createElement("strong");
-  heading.textContent = name;
+  heading.className = styles.popupHeading;
+  heading.textContent = residenceName(point);
   popup.append(heading);
 
-  const members = point.members || [point];
-  if (point.kind === "household") {
-    popup.append(textLabel(`${members.length} ${members.length === 1 ? "voter" : "voters"} in your scope`));
-    const list = document.createElement("ul");
-    list.className = styles.popupMembers;
-    for (const member of members) {
-      const item = document.createElement("li");
-      item.textContent = [fullName(member), member.barangay_name, member.purok_name].filter(Boolean).join(" · ");
-      list.append(item);
-    }
-    popup.append(textLabel("Members and registered locations"), list);
-    const link = document.createElement("a");
-    link.href = `${HOUSEHOLDS_PATH}/?household=${point.household_id}`;
-    link.textContent = "Open household";
-    popup.append(link);
-  } else {
-    popup.append(
-      textLabel("Earlier voter location · no household assigned"),
-      textLabel(`Registered barangay: ${point.barangay_name || "Unassigned"}`),
-      textLabel(`Registered purok: ${point.purok_name || "Unassigned"}`),
-    );
+  if (point.kind !== "household") {
+    const address = textLabel(getAddress(point, point));
+    address.className = styles.popupAddress;
+    popup.append(address, textLabel("Earlier voter location · no household assigned"));
+    return popup;
   }
 
-  const coordinates = document.createElement("span");
-  coordinates.className = styles.coordinates;
-  coordinates.textContent = `Latitude ${point.latitude.toFixed(7)} · Longitude ${point.longitude.toFixed(7)}`;
-  popup.append(coordinates);
-
-  const accuracy = formatLocationAccuracy(point.location_accuracy_meters);
-  if (accuracy) popup.append(textLabel(`GPS accuracy ${accuracy}`));
-
-  if (mappedBarangays) {
-    popup.append(textLabel(`Mapped barangay at GPS point: ${mappedBarangays.join(" / ") || "Outside mapped boundaries"}`));
-    const mappedNames = new Set(mappedBarangays.map(normalizeBarangayName));
-    const mismatch = members.some(({ barangay_name }) => {
-      const registered = normalizeBarangayName(barangay_name);
-      return registered && !mappedNames.has(registered);
-    });
-    if (mappedNames.size && mismatch) {
-      const note = textLabel("The GPS point and one or more registered barangays differ. Review the residence point and the registration details.");
-      note.className = styles.coordinateMismatch;
-      popup.append(note);
+  const count = point.members.length;
+  const summary = document.createElement("div");
+  summary.className = styles.popupSummary;
+  summary.append(textLabel(`${count} ${count === 1 ? "voter" : "voters"}`), textLabel("Members and registered locations"));
+  const list = document.createElement("ul");
+  list.className = styles.popupMembers;
+  list.setAttribute("aria-label", "Household members and registered addresses");
+  for (const member of point.members) {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = fullName(member);
+    const address = textLabel(getAddress(member, point));
+    address.className = styles.popupAddress;
+    item.append(name, address);
+    if (selectedVoter && Number(member.recipient_id) === Number(selectedVoter.recipient_id)) {
+      item.setAttribute("aria-current", "true");
+      requestAnimationFrame(() => {
+        if (list.isConnected) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+      });
     }
-  } else {
-    popup.append(textLabel("Select a municipality with barangay boundaries to compare the GPS point."));
+    list.append(item);
   }
 
+  const link = document.createElement("a");
+  link.href = `${HOUSEHOLDS_PATH}/?household=${point.household_id}`;
+  link.className = styles.popupLink;
+  link.textContent = "Open household";
+  popup.append(summary, list, link);
   return popup;
 }
 
-export default function SultanKudaratVoterMap({ locations, counts }) {
+export default function SultanKudaratVoterMap({ locations, counts, barangaysByLocality }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const tiltMapRef = useRef(null);
@@ -189,9 +179,10 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   const selectedLocality = boundaries.localities.features.find(({ properties }) => properties.psgc === locality);
   const selectedGeometry = barangayData?.geometry ?? selectedLocality?.geometry;
   const areaName = selectedLocality?.properties.name ?? "Sultan Kudarat";
-  const findBarangays = useMemo(() => (
-    barangayData ? createBarangayLookup(barangayData.features) : null
-  ), [barangayData]);
+  const getAddress = useMemo(() => createResidenceAddress(barangaysByLocality), [barangaysByLocality]);
+  const renderPopup = useCallback((point, voter) => (
+    residencePopup(point, getAddress, voter)
+  ), [getAddress]);
   const tiltAreas = useMemo(() => {
     if (!tiltRequested) return [];
     const features = barangayData?.features ?? (selectedGeometry ? [] : boundaries.localities.features);
@@ -211,12 +202,9 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     setTiltReady(false);
     setTiltError(true);
   }, []);
-  const updateTiltCamera = useCallback((map, point) => {
-    setTiltCamera((camera) => camera ? readFlatCamera(map, point) : null);
+  const updateTiltCamera = useCallback((map) => {
+    setTiltCamera((camera) => camera ? readFlatCamera(map) : null);
   }, []);
-  const renderTiltPopup = useCallback((point) => (
-    residencePopup(point, residenceName(point), findBarangays?.(point.latitude, point.longitude))
-  ), [findBarangays]);
 
   const coordinateLocations = useMemo(() => locations.map((point) => ({
     ...point, latitude: coordinateValue(point.latitude), longitude: coordinateValue(point.longitude),
@@ -277,7 +265,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       },
     }).addTo(map);
     mapRef.current = {
-      map, areaLayer, roadLayer, roadRenderer, clusterLayer, householdMarkers: new Map(), bounds: null,
+      map, areaLayer, roadLayer, roadRenderer, clusterLayer, bounds: null,
     };
 
     const observer = typeof ResizeObserver === "function"
@@ -305,9 +293,13 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     if (mapMode !== "satellite" || tiltReady) return;
     setImageryStatus("loading");
     const { map } = mapRef.current;
+    const tileSize = imageryTileSize();
+    const zoomOffset = tileSize === 128 ? 1 : 0;
     const tileLayer = L.tileLayer(VOTER_MAP_IMAGERY.url, {
+      tileSize,
+      zoomOffset,
       maxZoom: map.getMaxZoom(),
-      maxNativeZoom: VOTER_MAP_IMAGERY.maxNativeZoom,
+      maxNativeZoom: VOTER_MAP_IMAGERY.maxNativeZoom - zoomOffset,
       noWrap: true,
       updateWhenIdle: true,
       keepBuffer: 1,
@@ -406,7 +398,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   }, [roadData]);
 
   useEffect(() => {
-    const { clusterLayer, householdMarkers } = mapRef.current;
+    const { clusterLayer } = mapRef.current;
     const iconOptions = {
       iconUrl: pinImage.src,
       iconRetinaUrl: pinRetinaImage.src,
@@ -428,16 +420,14 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
         const purok = registeredPuroks.size === 1 ? registeredPuroks.values().next().value : null;
         const alt = purok ? `${name} · Registered ${purok}` : name;
         const marker = L.marker([point.latitude, point.longitude], { icon: household ? householdIcon : legacyIcon, alt })
-          .bindPopup(() => residencePopup(point, name, findBarangays?.(point.latitude, point.longitude)));
+          .bindPopup(() => renderPopup(point), POPUP_OPTIONS);
         if (purok) {
           marker.bindTooltip(() => textLabel(`Registered ${purok}`), {
             className: styles.placeLabel, direction: "top", offset: [0, -36],
           });
         }
-        if (household) householdMarkers.set(point.household_id, marker);
         return marker;
       }));
-      clusterLayer.fire("residencepinsadded");
       cursor += batch.length;
       if (cursor < markerLocations.length) frame = requestAnimationFrame(addMarkers);
     }
@@ -446,46 +436,70 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
     return () => {
       cancelAnimationFrame(frame);
       clusterLayer.clearLayers();
-      householdMarkers.clear();
     };
-  }, [markerLocations, findBarangays]);
+  }, [markerLocations, renderPopup]);
 
   useEffect(() => {
     if (!focus) return;
-    const { map, bounds, clusterLayer, householdMarkers } = mapRef.current;
-    let active = true;
+    const { map, bounds } = mapRef.current;
+    const { point, voter } = focus;
+    const target = L.latLng(point.latitude, point.longitude);
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FOCUS_DURATION_MS;
+    map.getContainer().parentElement.scrollIntoView({ block: "nearest", behavior: duration ? "smooth" : "instant" });
+    if (outsideFocus) map.setMaxBounds(null);
+    else if (!map.options.maxBounds) map.setMaxBounds(bounds.pad(0.15));
 
-    function showPin() {
-      const marker = householdMarkers.get(focus.point.household_id);
-      if (!marker) return;
-      clusterLayer.off("residencepinsadded", showPin);
-      if (outsideFocus) map.setMaxBounds(null);
-      else if (!map.options.maxBounds) map.setMaxBounds(bounds.pad(0.15));
-      map.setView(marker.getLatLng(), Math.max(map.getZoom(), HOUSEHOLD_FOCUS_ZOOM), { animate: false });
-      updateTiltCamera(map, focus.point);
-      clusterLayer.zoomToShowLayer(marker, () => {
-        if (!active) return;
-        marker.openPopup();
-        if (tiltMapRef.current) return;
-        map.getContainer().scrollIntoView({ block: "nearest" });
-        map.getContainer().focus({ preventScroll: true });
-      });
+    if (tiltRequested) {
+      const zoom = tiltMapRef.current?.getZoom();
+      setTiltCamera((camera) => camera && ({
+        center: [point.longitude, point.latitude],
+        zoom: Math.max(zoom ?? camera.zoom, HOUSEHOLD_FOCUS_ZOOM - TILT_ZOOM_OFFSET),
+        focus, duration,
+      }));
+      return;
     }
 
-    clusterLayer.on("residencepinsadded", showPin);
-    showPin();
+    const zoom = Math.max(map.getZoom(), HOUSEHOLD_FOCUS_ZOOM);
+    // Reserve space above the actual pin for the household list.
+    const center = map.unproject(map.project(target, zoom).subtract([0, map.getSize().y * 0.32]), zoom);
+    map.closePopup();
+    let popup;
+    let flying = false;
+    function showPin() {
+      flying = false;
+      if (!map.getCenter().equals(center, 0.00001)) return;
+      // A separate pin stays at the recorded point even for coincident or clustered households.
+      const marker = L.marker(target, {
+        icon: L.divIcon({ className: styles.focusPin, iconSize: [30, 42], iconAnchor: [15, 42] }),
+        interactive: false, keyboard: false, zIndexOffset: 1000,
+      }).addTo(map);
+      popup = L.popup({ ...POPUP_OPTIONS, offset: [0, -40] })
+        .setLatLng(target).setContent(renderPopup(point, voter))
+        .once("remove", () => marker.remove()).openOn(map);
+      map.getContainer().focus({ preventScroll: true });
+    }
+
+    if (!duration || (map.getZoom() === zoom && map.getCenter().equals(center, 0.00001))) {
+      map.setView(center, zoom, { animate: false });
+      showPin();
+    } else {
+      flying = true;
+      map.once("moveend", showPin);
+      map.flyTo(center, zoom, { duration: duration / 1000 });
+    }
     return () => {
-      active = false;
-      clusterLayer.off("residencepinsadded", showPin);
+      map.off("moveend", showPin);
+      if (flying && mapRef.current) map.stop();
+      popup?.remove();
     };
-  }, [focus, markerLocations, outsideFocus, findBarangays, updateTiltCamera]);
+  }, [focus, outsideFocus, selectedGeometry, tiltRequested, renderPopup]);
 
   const outsideProvince = coordinateLocations.length - provinceLocations.length;
   const { attribution, year, sourceUrl, license, licenseUrl } = barangayData?.source ?? boundaries.source;
 
-  function locateHousehold(point) {
-    if (locality && !visibleLocations.includes(point)) setLocality("");
-    setFocus({ point });
+  function locateHousehold(selection) {
+    if (locality && !visibleLocations.includes(selection.point)) setLocality("");
+    setFocus(selection);
   }
 
   function selectLocality(psgc) {
@@ -505,6 +519,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
   }
 
   function stopTilt() {
+    setFocus(null);
     const tilted = tiltMapRef.current;
     if (tiltReady && tilted) {
       const { lng, lat } = tilted.getCenter();
@@ -522,6 +537,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
       return;
     }
     setTiltError(false);
+    setFocus(null);
     setTiltCamera(readFlatCamera(mapRef.current.map));
   }
 
@@ -633,6 +649,7 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
 
         <div className={[
           styles.mapViewport, satelliteVisible && styles.satelliteMap, tiltReady && styles.tiltViewport,
+          currentZoom >= 14 && styles.closeView,
         ].filter(Boolean).join(" ")}>
           <div className={styles.map} ref={containerRef} role="region" aria-hidden={tiltReady}
             aria-label={`Map of voter locations in ${areaName}`} />
@@ -641,11 +658,14 @@ export default function SultanKudaratVoterMap({ locations, counts }) {
               visible={tiltReady} areaOutline={selectedGeometry ?? boundaries.province.geometry} areaFeatures={tiltAreas}
               roadData={roadData} locations={markerLocations} areaName={areaName} onZoom={setTiltZoom}
               onReady={showTilt} onUnavailable={fallbackFromTilt} onSelectLocality={selectLocality}
-              renderPopup={renderTiltPopup} />
+              renderPopup={renderPopup} />
           )}
         </div>
 
         <div className={styles.caption}>
+          {(satelliteVisible || tiltReady) && currentZoom > VOTER_MAP_IMAGERY.maxNativeZoom && (
+            <span>Maximum satellite detail reached. Further zoom enlarges the same image.</span>
+          )}
           <span className={styles.legend}>
             <span aria-hidden="true" style={{ backgroundImage: `url("${pinImage.src}")` }} />Household residence
           </span>

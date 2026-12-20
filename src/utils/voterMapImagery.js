@@ -1,5 +1,13 @@
 const arcgisKey = process.env.NEXT_PUBLIC_ARCGIS_BASEMAP_KEY?.trim();
 
+// Each source serves 256 px images. On dense displays, fit the next detail level
+// into the same area without requesting tiles past the provider's native zoom.
+export function imageryTileSize() {
+  if (typeof window === "undefined" || window.devicePixelRatio < 1.5) return 256;
+  const connection = window.navigator.connection;
+  return connection?.saveData || /2g|3g/.test(connection?.effectiveType) ? 256 : 128;
+}
+
 export const VOTER_MAP_IMAGERY = arcgisKey ? {
   url: `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(arcgisKey)}`,
   maxNativeZoom: 19,

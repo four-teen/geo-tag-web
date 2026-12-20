@@ -254,8 +254,7 @@
   z-index: 0;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(22rem, 65vh, 44rem);
-  height: clamp(22rem, 65dvh, 44rem);
+  height: 100%;
   background: #e8f0f6;
 }
 
@@ -266,6 +265,9 @@
 
 .mapViewport {
   position: relative;
+  height: clamp(22rem, 65vh, 44rem);
+  height: clamp(22rem, 65dvh, 44rem);
+  container-type: size;
   isolation: isolate;
   overflow: hidden;
 }
@@ -293,6 +295,15 @@
 
 .satelliteMap .areaOutline {
   stroke-width: 2px;
+  fill-opacity: 0;
+}
+
+.satelliteMap.closeView .areaBoundary {
+  fill-opacity: 0;
+}
+
+.satelliteMap.closeView :global(.leaflet-tile-pane) {
+  filter: contrast(1.09);
 }
 
 .satelliteMap .barangayLabel {
@@ -322,39 +333,286 @@
   font-weight: 750;
 }
 
-.popup {
-  display: grid;
-  gap: 0.2rem;
-  color: #152238;
-  overflow-wrap: anywhere;
+.mapViewport :global(.leaflet-popup-content-wrapper),
+.mapViewport :global(.maplibregl-popup-content) {
+  padding: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 6px #102f4924, 0 8px 22px #102f492e;
 }
 
-.popup strong {
+.mapViewport :global(.leaflet-popup-content) {
+  margin: 0;
+  max-width: calc(100cqw - 24px);
+}
+
+.popup {
+  display: flex;
+  flex-direction: column;
+  width: 410px;
+  max-width: calc(100cqw - 30px);
+  /* Leave space above the pin for the pointer and the whole close control. */
+  max-height: calc(82cqh - 68px);
+  overflow-y: auto;
+  gap: 8px;
+  padding: 13px 14px 11px;
+  color: #172f46;
+  font: 13px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.popupHeading {
+  flex: none;
+  padding-right: 32px;
   color: #0b315d;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.popupSummary {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: #495f77;
+  font-size: 12px;
+}
+
+.popupSummary > :first-child {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #e5f5f0;
+  color: #11634f;
+  font-weight: 700;
 }
 
 .popupMembers {
-  max-height: 9rem;
+  position: relative;
+  min-height: 3.5rem;
+  max-height: clamp(6.5rem, calc(32.5dvh - 58px), 12.5rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  padding: 0;
   margin: 0;
-  padding-left: 1.1rem;
+  border-block: 1px solid #e0e8ef;
+  scrollbar-width: thin;
+}
+
+.popupMembers li {
+  padding: 7px 6px;
+  border-left: 3px solid transparent;
+}
+
+.popupMembers li + li {
+  border-top: 1px solid #e7edf3;
+}
+
+.popupMembers li[aria-current="true"] {
+  background: #e8f7f3;
+  border-left-color: #087968;
+}
+
+.popupMembers strong,
+.popupAddress {
+  display: block;
+}
+
+.popupAddress {
+  margin-top: 2px;
+  color: #465d73;
+  font-size: 12px;
+}
+
+.popup a.popupLink {
+  align-self: start;
+  flex: none;
+  color: #096b5b;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@container (max-width: 370px) {
+  .popup {
+    padding: 12px 9px 10px;
+    gap: 6px;
+  }
+
+  .popupMembers li {
+    padding-inline: 3px;
+  }
+
+  .popupAddress {
+    font-size: 11.5px;
+  }
+}
+
+@container (max-width: 310px) {
+  .popupMembers li {
+    padding-block: 2px;
+  }
+
+  .popupSummary {
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .popupSummary > :first-child {
+    padding-inline: 4px;
+  }
+}
+
+/* On short screens the sticky controls would cover the list and its close button. */
+@media (max-height: 720px), (max-width: 480px) {
+  .panel:has(.popup) .toolbar {
+    position: relative;
+    top: auto;
+  }
+}
+
+@media (max-height: 520px) {
+  .mapViewport {
+    height: clamp(14rem, calc(100dvh - var(--geo-header-height) - var(--geo-footer-height) - 16px), 22rem);
+  }
+}
+
+@container (max-height: 320px) {
+  .popup:has(.popupMembers) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding-block: 8px 5px;
+    gap: 2px;
+  }
+
+  .popupHeading,
+  .popupMembers {
+    grid-column: 1 / -1;
+  }
+
+  .popupSummary {
+    font-size: 11px;
+  }
+
+  .popup a.popupLink {
+    grid-area: 2 / 2;
+    margin-right: 28px;
+    font-size: 12px;
+  }
+
+  .popupMembers {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .popupMembers li {
+    padding-block: 2px;
+  }
+}
+
+.mapViewport :global(a.leaflet-popup-close-button),
+.mapViewport :global(button.maplibregl-popup-close-button) {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d4e1eb;
+  border-radius: 50%;
+  background: #f1f6fa;
+  color: #21445e;
+  font-size: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mapViewport :global(.leaflet-popup-close-button)::before,
+.mapViewport :global(.leaflet-popup-close-button)::after,
+.mapViewport :global(.maplibregl-popup-close-button)::before,
+.mapViewport :global(.maplibregl-popup-close-button)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 15px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.mapViewport :global(.leaflet-popup-close-button)::after,
+.mapViewport :global(.maplibregl-popup-close-button)::after {
+  transform: rotate(-45deg);
+}
+
+.mapViewport :global(a.leaflet-popup-close-button):is(:hover, :focus-visible),
+.mapViewport :global(button.maplibregl-popup-close-button):is(:hover, :focus-visible) {
+  background: #dfeef4;
+  outline: 2px solid #126e62;
+}
+
+.mapViewport .focusPin {
+  width: 30px;
+  height: 42px;
+  pointer-events: none;
+}
+
+.focusPin::before,
+.focusPin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+}
+
+.focusPin::before {
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #08867542;
+  box-shadow: 0 0 0 2px #007766;
+  transform: translate(-50%, 50%);
+}
+
+.focusPin::after {
+  bottom: 6px;
+  width: 32px;
+  height: 32px;
+  border: 2px solid white;
+  border-radius: 50% 50% 50% 0;
+  background: radial-gradient(circle, white 0 23%, #087968 26% 100%);
+  box-shadow: -2px 2px 5px #002d3655;
+  transform: translateX(-50%) rotate(-45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .focusPin::before {
+    animation: locatePulse 1.2s ease-out 2;
+  }
+
+  .focusPin::after {
+    animation: locatePin 0.65s ease-out;
+  }
+}
+
+@keyframes locatePulse {
+  from { transform: translate(-50%, 50%) scale(0.6); }
+  to { transform: translate(-50%, 50%) scale(2.6); opacity: 0; }
+}
+
+@keyframes locatePin {
+  from { transform: translate(-50%, -14px) rotate(-45deg); }
+  65% { transform: translate(-50%, 0) rotate(-45deg); }
+  82% { transform: translate(-50%, -3px) rotate(-45deg); }
 }
 
 .legacyPin {
   filter: grayscale(1);
-}
-
-.coordinates {
-  color: #52667d;
-  font-variant-numeric: tabular-nums;
-}
-
-.coordinateMismatch {
-  padding: 0.35rem 0.5rem;
-  border-radius: 5px;
-  background: #fff7ed;
-  color: #9a3412;
-  font-weight: 600;
 }
 
 .placeLabel {

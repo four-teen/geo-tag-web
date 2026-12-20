@@ -1,4 +1,7 @@
 import Head from "next/head";
+import { readFile } from "fs/promises";
+import path from "path";
+import boundaries from "../../data/sultan-kudarat-boundaries.json";
 import Router, { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import Cookies from "js-cookie";
@@ -9,7 +12,17 @@ import { getVoterMap } from "../api/recipients";
 import { extractApiErrorMessage } from "../../utils/api";
 import styles from "../../styles/VoterMap.module.css";
 
-export default function VoterMapPage() {
+// Send only the names to the browser. The polygon files still load on demand.
+export async function getStaticProps() {
+  const directory = path.join(process.cwd(), "public/data/sultan-kudarat/barangays");
+  const barangayNames = await Promise.all(boundaries.localities.features.map(async ({ properties }) => {
+    const file = await readFile(path.join(directory, properties.psgc + ".json"), "utf8");
+    return [properties.psgc, JSON.parse(file).features.map(({ properties }) => properties.name)];
+  }));
+  return { props: { barangaysByLocality: Object.fromEntries(barangayNames) } };
+}
+
+export default function VoterMapPage({ barangaysByLocality }) {
   const { isReady, pathname } = useRouter();
   const [result, setResult] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -80,7 +93,7 @@ export default function VoterMapPage() {
             <button className="dashboard-retry" type="button" onClick={retry}>Try again</button>
           </div>
         ) : (
-          <MapPanel locations={result.locations} counts={result.counts} />
+          <MapPanel locations={result.locations} counts={result.counts} barangaysByLocality={barangaysByLocality} />
         )}
       </main>
     </Layout>
