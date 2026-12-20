@@ -2,7 +2,7 @@ import Head from "next/head";
 import Image from "next/image";
 import { Button, Form, Input } from "antd";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import Cookies from "js-cookie";
 import { login } from "./api/login";
@@ -10,9 +10,53 @@ import { getPostSignInLocation } from "../utils/householdRoutes";
 import LocationLoader from "../components/LocationLoader";
 import { APP_NAME } from "../utils/appName";
 
+const COMPACT_LOGIN_MEDIA = "(max-width: 1366px)";
+const LOGIN_INTRO_MEDIA = `${COMPACT_LOGIN_MEDIA} and (prefers-reduced-motion: no-preference)`;
+const introLogoPieces = ["left", "sun", "right", "base", "stars"];
+
+function startLoginIntro(mediaQuery) {
+  const root = document.documentElement;
+  if (root.dataset.loginIntro || !window.matchMedia(mediaQuery).matches) return;
+
+  root.dataset.loginIntro = "loading";
+  const finish = (event) => {
+    if (event && event.target.id !== "login-intro") return;
+    root.dataset.loginIntro = "finished";
+    root.style.removeProperty("--login-intro-image");
+    observer.disconnect();
+    document.removeEventListener("animationend", finish);
+    window.clearTimeout(imageTimeout);
+  };
+
+  const waitForLogo = () => {
+    const image = document.getElementById("login-logo-image");
+    if (!image) return;
+    observer.disconnect();
+    image.decode().then(() => {
+      if (root.dataset.loginIntro !== "loading") return;
+      window.clearTimeout(imageTimeout);
+      root.style.setProperty("--login-intro-image", `url(${JSON.stringify(image.currentSrc || image.src)})`);
+      root.dataset.loginIntro = "playing";
+    }, () => finish());
+  };
+
+  const observer = new MutationObserver(waitForLogo);
+  const imageTimeout = window.setTimeout(finish, 4000);
+  document.addEventListener("animationend", finish);
+  observer.observe(root, { childList: true, subtree: true });
+  waitForLogo();
+}
+
+// Activate before the first paint on a direct visit. The effect covers client-side navigation.
+const loginIntroScript = `(${startLoginIntro})(${JSON.stringify(LOGIN_INTRO_MEDIA)});`;
+
 export default function Home() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    startLoginIntro(LOGIN_INTRO_MEDIA);
+  }, []);
 
   const onFinish = async (values) => {
     if (submitting) return;
@@ -61,19 +105,50 @@ export default function Home() {
     <>
       <Head>
         <title>{APP_NAME + " | Login"}</title>
+        <script key="login-intro-setup" dangerouslySetInnerHTML={{ __html: loginIntroScript }} />
       </Head>
 
       <div className="login-page">
+        <div id="login-intro" className="login-intro" aria-hidden="true">
+          <div className="login-intro-brand">
+            <div className="login-intro-mark">
+              {introLogoPieces.map((piece) => (
+                <span key={piece} className={`login-intro-piece login-intro-piece--${piece}`} />
+              ))}
+              <svg className="login-intro-ring" viewBox="0 0 100 100" fill="none" focusable="false">
+                <defs>
+                  {/* Key out the logo's white backing on each piece before it moves over another. */}
+                  <filter id="login-logo-ink" colorInterpolationFilters="sRGB">
+                    <feColorMatrix type="matrix" values="
+                      1  0  0  0     0
+                      0  1  0  0     0
+                      0  0  1  0     0
+                     -1 -1 -1  2.85  0" />
+                  </filter>
+                  <linearGradient id="login-ring-color" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0.15" stopColor="#752774" />
+                    <stop offset="0.5" stopColor="#efa912" />
+                    <stop offset="0.85" stopColor="#126040" />
+                  </linearGradient>
+                </defs>
+                <circle cx="50" cy="50" r="49" transform="rotate(-90 50 50)" pathLength="100"
+                  stroke="url(#login-ring-color)" strokeWidth="0.95" strokeLinecap="round" strokeDasharray="100" />
+              </svg>
+            </div>
+            <span className="login-intro-name">{APP_NAME}</span>
+          </div>
+        </div>
         <main className="login-panel">
           <section className="login-card" aria-labelledby="login-heading">
             <div className="login-brand">
               <div className="login-logo">
                 <Image
+                  id="login-logo-image"
                   src="/logo.jpg"
                   width={110}
                   height={110}
                   priority
-                  sizes="110px"
+                  sizes={`${LOGIN_INTRO_MEDIA} 342px, 110px`}
                   alt="Bagong Isulan logo"
                 />
               </div>
@@ -131,7 +206,7 @@ export default function Home() {
             fill
             priority
             quality={78}
-            sizes="(min-width: 1024px) 52vw, 0px"
+            sizes={`${COMPACT_LOGIN_MEDIA} 0px, 52vw`}
             className="login-visual-image"
           />
           <div className="login-visual-overlay" />
