@@ -4631,7 +4631,178 @@ table, th, td {
   pointer-events: none;
 }
 
-@media (max-width: 1023px) {
+.login-intro {
+  display: none;
+}
+
+@media (max-width: 1366px) and (prefers-reduced-motion: no-preference) {
+  .login-page {
+    --login-logo-assembled-at: 1750ms;
+    --login-ring-duration: 640ms;
+    --login-form-reveal-at: calc(var(--login-logo-assembled-at) + var(--login-ring-duration) + 320ms);
+    --login-reveal-duration: 340ms;
+  }
+
+  :is([data-login-intro="loading"], [data-login-intro="playing"]) .login-intro {
+    position: fixed;
+    z-index: 5;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: radial-gradient(ellipse at center, #ffffff 0%, #f4f7fb 65%, #e9f1f8 100%);
+    pointer-events: none;
+  }
+
+  .login-intro-brand {
+    display: grid;
+    justify-items: center;
+    gap: clamp(16px, 4.5vmin, 26px);
+  }
+
+  .login-intro-mark {
+    position: relative;
+    width: min(76vw, 64vh, 380px);
+    max-width: 64svh;
+    aspect-ratio: 1;
+  }
+
+  /* Every mask uses the full artwork's coordinates, including after assembly. */
+  .login-intro-piece {
+    position: absolute;
+    inset: 5%;
+    background: var(--login-intro-image) center / 100% 100% no-repeat;
+    filter: url("#login-logo-ink");
+  }
+
+  /* Keep the lettering on its final axes throughout the entrance. */
+  .login-intro-piece--left {
+    --entry: translateX(-60vw);
+    --piece-delay: 60ms;
+    --piece-easing: cubic-bezier(0.36, 0.8, 0.2, 1);
+    clip-path: polygon(
+      0 24%, 40% 24%, 46% 33%, 47.4% 36.5%, 47.7% 39.8%, 46.3% 39.8%,
+      45.2% 40.8%, 45% 41.5%, 44.5% 41.6%, 42.8% 43.1%, 42.8% 43.8%,
+      44.8% 45.5%, 45.2% 45.6%, 45.4% 46.3%, 46.5% 47.2%, 48% 47%,
+      49.2% 48.2%, 47.3% 49.4%, 47.2% 54.8%, 49% 55%, 49% 59%,
+      36.2% 59%, 36.1% 46.8%, 23.5% 48.2%, 22% 59%, 0 59%
+    );
+  }
+
+  .login-intro-piece--sun {
+    --entry: translate(24vw, -60vh) rotate(85deg);
+    --piece-delay: 0ms;
+    transform-origin: 58.5% 43.5%;
+    clip-path: polygon(
+      47.2% 32.1%, 53.8% 32.1%, 55.9% 28%, 61.2% 28%, 63.3% 32.1%,
+      69.9% 32.1%, 69.9% 39.8%, 70.6% 39.8%, 71.8% 40.9%, 71.8% 41.5%,
+      72.4% 41.5%, 74.2% 43.1%, 74.2% 43.9%, 72.3% 45.6%, 71.8% 45.6%,
+      71% 47.2%, 69.9% 47.8%, 69.9% 55%, 62.4% 55%, 59.4% 59.5%,
+      57.3% 59.5%, 54.1% 55%, 47.2% 54.8%, 47.3% 49.4%, 49.2% 48.2%,
+      48% 47%, 46.5% 47.2%, 45.4% 46.3%, 45.2% 45.6%, 44.8% 45.5%,
+      42.8% 43.8%, 42.8% 43.1%, 44.5% 41.6%, 45% 41.5%, 45.2% 40.8%,
+      46.3% 39.8%, 47.7% 39.8%, 47.4% 36.5%
+    );
+  }
+
+  .login-intro-piece--right {
+    --entry: translateX(66vw);
+    --piece-delay: 190ms;
+    clip-path: polygon(
+      69.9% 32.1%, 100% 32.1%, 100% 58%, 69.9% 58%, 69.9% 47.8%, 71% 47.2%,
+      71.8% 45.6%, 72.3% 45.6%, 74.2% 43.9%, 74.2% 43.1%, 72.4% 41.5%,
+      71.8% 41.5%, 71.8% 40.9%, 70.6% 39.8%, 69.9% 39.8%
+    );
+  }
+
+  .login-intro-piece--base {
+    /* Let the tail of the g clear the top of the I as Isulan rises. */
+    --entry: translateY(72vh);
+    --piece-delay: 125ms;
+    --piece-easing: cubic-bezier(0.24, 0.46, 0.76, 1);
+    clip-path: polygon(
+      22% 59%, 23.5% 48.2%, 36.1% 46.8%, 36.2% 59.8%, 59.4% 59.8%,
+      62.4% 55%, 69.9% 55%, 69.9% 58%, 100% 58%, 100% 86%, 18% 86%, 18% 59%
+    );
+  }
+
+  .login-intro-piece--stars {
+    --entry: translate(-28vw, -80vh) rotate(-30deg);
+    --piece-delay: 280ms;
+    transform-origin: 58.5% 27%;
+    clip-path: polygon(
+      43% 17%, 75% 17%, 75% 32.1%, 63.3% 32.1%, 61.2% 28%, 55.9% 28%, 53.8% 32.1%, 43% 32.1%
+    );
+  }
+
+  .login-intro-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+  }
+
+  .login-intro-name {
+    color: #0b2f55;
+    font-size: clamp(0.9rem, 2vw, 1.1rem);
+    font-weight: 750;
+    letter-spacing: 0.16em;
+    opacity: 0;
+  }
+
+  [data-login-intro="loading"] .login-card {
+    visibility: hidden;
+  }
+
+  [data-login-intro="playing"] .login-intro {
+    animation: login-intro-exit var(--login-reveal-duration) ease-in var(--login-form-reveal-at) both;
+  }
+
+  [data-login-intro="playing"] .login-intro-piece {
+    /* Keep the assembled pieces in place while the ring draws. */
+    animation: login-logo-assemble calc(var(--login-logo-assembled-at) - var(--piece-delay))
+      var(--piece-easing, cubic-bezier(0.22, 0.48, 0.4, 0.97)) var(--piece-delay) both;
+  }
+
+  [data-login-intro="playing"] .login-intro-ring {
+    animation: login-ring-draw var(--login-ring-duration) cubic-bezier(0.4, 0, 0.2, 1) var(--login-logo-assembled-at) both;
+  }
+
+  [data-login-intro="playing"] .login-intro-name {
+    animation: login-intro-name-in 360ms ease-out calc(var(--login-logo-assembled-at) + 300ms) both;
+  }
+
+  [data-login-intro="playing"] .login-card {
+    animation: login-card-reveal var(--login-reveal-duration) ease-out var(--login-form-reveal-at) both;
+  }
+}
+
+@keyframes login-logo-assemble {
+  from { transform: var(--entry); }
+  to { transform: none; }
+}
+
+@keyframes login-ring-draw {
+  from { visibility: hidden; stroke-dashoffset: 100; }
+  to { visibility: visible; stroke-dashoffset: 0; }
+}
+
+@keyframes login-intro-name-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes login-intro-exit {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes login-card-reveal {
+  from { opacity: 0; visibility: hidden; transform: translateY(8px); }
+  to { opacity: 1; visibility: visible; transform: translateY(0); }
+}
+
+@media (max-width: 1366px) {
   .login-page {
     grid-template-columns: minmax(0, 1fr);
   }
